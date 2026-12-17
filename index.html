@@ -156,6 +156,13 @@ svg.chart{width:100%;height:auto;display:block}
 .prb{position:fixed;left:16px;right:16px;top:calc(12px + var(--safe-t));z-index:30;background:var(--acc);color:#1d0d00;border-radius:14px;padding:12px 16px;transform:translateY(-160%);transition:transform .3s;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .prb.on{transform:none}
 .prt{font-family:var(--head);font-size:20px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}.prs{font-size:14px;font-weight:600}
+.stype{width:32px;height:36px;padding:0;border-radius:9px;background:transparent;border:1px solid transparent;color:var(--mut);font-weight:600}
+tr.t-w .stype{color:#9ad7d0;border-color:#9ad7d055}tr.t-w input{opacity:.7}
+tr.t-d .stype{color:#c99bff;border-color:#c99bff55}tr.t-f .stype{color:var(--over);border-color:#ff6b6b55}
+select.rpe{padding:8px 4px;height:44px;text-align:center}
+.plates{display:flex;align-items:center;gap:4px;margin-top:8px;flex-wrap:wrap}
+.plate{display:inline-flex;align-items:center;justify-content:center;min-width:34px;padding:0 6px;border-radius:6px;background:var(--acc);color:#1d0d00;font-family:var(--head);font-weight:700;font-size:15px}
+.dl{border-color:rgba(255,179,71,.4)}
 .mdot{width:12px;height:12px;border-radius:4px;flex:none}
 .gold{color:var(--acc-tx)!important;font-weight:600}
 .small{font-size:12px}
@@ -260,9 +267,10 @@ const IMG = p=>`https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exerci
 /* ---------- derived data ---------- */
 function sessionsSorted(){return [...S.sessions].sort((a,b)=>b.date.localeCompare(a.date)||b.t-a.t)}
 function lastTrained(area){let best=null;for(const s of S.sessions) if(s.areas.includes(area) && (!best||s.date>best)) best=s.date;return best}
+const WS=sets=>sets.filter(z=>z.type!=='w'); // working sets (warm-ups don't count)
 function lastFor(exId, excludeId){
   for(const s of sessionsSorted()){ if(s.id===excludeId) continue;
-    const it=s.items.find(i=>i.ex===exId); if(it && it.sets.some(z=>z.r)) return {date:s.date,sets:it.sets.filter(z=>z.r)}; }
+    const it=s.items.find(i=>i.ex===exId); if(it && WS(it.sets).some(z=>z.r)) return {date:s.date,sets:WS(it.sets).filter(z=>z.r),all:it.sets}; }
   return null;
 }
 function setsText(sets){
@@ -346,6 +354,7 @@ function vTrain(){
     : `<div class="empty">Your first session shows up here once you finish it.</div>`;
   return `<div class="row"><div class="sp"><h1><span class="pw">Saiyan</span> Mode</h1><div class="sub">${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</div></div>${ring(thisWeek/dpw,58,'var(--acc)',thisWeek>=dpw?'':`${thisWeek}/${dpw}`)}</div>
   ${todayH}
+  ${deloadCard()}
   ${powerCard()}
   ${recCard()}
   <h2>This week</h2><div class="week">${days}</div>
@@ -463,8 +472,8 @@ function workoutSheet(keep){
     <div class="last">${last?`Last time: ${setsText(last.sets)} (${fmtD(last.date)})`:'First time, find a weight you can do with good form'}</div>
     ${sg?`<div class="try"><b>Try: ${sg.kg?sg.kg+' kg × ':''}${sg.r} reps</b><span>${esc(sg.why)}</span></div>`:''}
     ${noteRow(it.ex)}
-    <table class="sets"><tr><th></th><th>Reps</th><th>kg</th><th></th><th></th></tr>${it.sets.map((z,si)=>`<tr><td class="no">${si+1}</td><td><input inputmode="numeric" enterkeyhint="next" data-set="${ix}.${si}.r" value="${esc(z.r)}" placeholder="${sg?.r??last?.sets[si]?.r??'10'}"></td><td><input inputmode="decimal" enterkeyhint="done" data-set="${ix}.${si}.kg" value="${esc(z.kg)}" placeholder="${sg?.kg??last?.sets[si]?.kg??'0'}"></td><td class="del"><button class="ck ${z.ok?'on':''}" data-done="${ix}.${si}" aria-label="Set done">✓</button></td><td class="del"><button class="btn-x" data-rmset="${ix}.${si}" aria-label="Remove set">−</button></td></tr>`).join('')}</table>
-    <button class="btn-s" data-addset="${ix}" style="margin-top:6px">＋ Set</button></div>`}).join('');
+    <table class="sets"><tr><th></th><th>Reps</th><th>kg</th>${S.settings.rpe?'<th>Effort</th>':''}<th></th><th></th></tr>${it.sets.map((z,si)=>`<tr class="${z.type?'t-'+z.type:''}"><td class="no"><button class="stype" data-stype="${ix}.${si}" aria-label="Set type: ${STYPES.find(x=>x[0]===(z.type||''))[1]}">${STAG[z.type]||si+1-it.sets.slice(0,si).filter(x=>x.type==='w').length}</button></td><td><input inputmode="numeric" enterkeyhint="next" data-set="${ix}.${si}.r" value="${esc(z.r)}" placeholder="${sg?.r??last?.sets[si]?.r??'10'}"></td><td><input inputmode="decimal" enterkeyhint="done" data-set="${ix}.${si}.kg" value="${esc(z.kg)}" placeholder="${sg?.kg??last?.sets[si]?.kg??'0'}"></td>${S.settings.rpe?`<td><select class="rpe" data-rpe="${ix}.${si}"><option value="">–</option>${[6,7,8,9,10].map(n=>`<option ${+z.rpe===n?'selected':''}>${n}</option>`).join('')}</select></td>`:''}<td class="del"><button class="ck ${z.ok?'on':''}" data-done="${ix}.${si}" aria-label="Set done">✓</button></td><td class="del"><button class="btn-x" data-rmset="${ix}.${si}" aria-label="Remove set">−</button></td></tr>`).join('')}</table>
+    <div class="row" style="margin-top:6px;gap:8px"><button class="btn-s" data-addset="${ix}">＋ Set</button><span class="sp"></span><button class="btn-s" data-tools="${ix}">Warm-up${isBar(EXI[it.ex])?' · plates':''}</button><button class="btn-s" data-swap="${ix}">Swap</button></div></div>`}).join('');
   openSheet(`<div class="sh-h"><button class="btn-x" data-close>Hide</button><div class="ttl">Workout</div><button class="btn-x" style="color:var(--acc-tx);font-weight:700" data-finish>Finish</button></div>
   <label class="f">Date</label><input type="date" id="wdate" value="${A.date}" max="${today()}">
   <label class="f">Areas</label><div class="chips">${AREAS.map(a=>`<button class="chip ${A.areas.includes(a.k)?'on':''}" data-warea="${a.k}">${a.n}</button>`).join('')}</div>
@@ -473,6 +482,8 @@ function workoutSheet(keep){
   ${items||'<div class="empty">Add your first exercise below.</div>'}
   <button class="btn-p wide" data-picker style="margin-top:8px">＋ Add exercise</button>
   <div class="row" style="margin-top:12px"><span class="sub sp">Rest timer</span>${[60,90,120,180].map(n=>`<button class="chip ${(S.settings.restLen||90)===n?'on':''}" data-rest="${n}">${n<120?n+'s':n/60+'m'}</button>`).join('')}</div>
+  ${postDuty()?`<div class="recwarn">Day after duty: suggestions are about 10% lighter with one set fewer. Turn this off in Settings.</div>`:''}
+  <div class="hint">Tap a set number to mark it W (warm-up), D (drop set) or F (to failure).</div>
   <div class="row" style="margin-top:12px"><span class="sub sp">Keep screen on</span><input type="checkbox" id="swake" ${S.settings.wake!==false?'checked':''} style="width:24px;height:24px"></div>
   <button class="btn-x btn-d wide" data-discard style="margin-top:16px">Discard this workout</button>
   <div class="hint" style="text-align:center">Empty sets are skipped when you finish. "Hide" keeps the workout open for later. "Try" uses double progression: work in 8–12 reps, and when every set reaches 12, add a little weight.</div>`, keep);
@@ -562,7 +573,7 @@ function weightChart(){
 }
 function bests(){
   const m={};
-  for(const s of S.sessions) for(const i of s.items) for(const z of i.sets){
+  for(const s of S.sessions) for(const i of s.items) for(const z of WS(i.sets)){
     const v=e1rm(z.kg,z.r); const o=m[i.ex]||(m[i.ex]={ex:i.ex,name:i.name,best:0,bestSet:null,first:null,firstDate:null,n:0});
     if(!o.firstDate||s.date<o.firstDate){o.firstDate=s.date;o.first=0}
     if(s.date===o.firstDate) o.first=Math.max(o.first,v);
@@ -610,7 +621,7 @@ function vProg(){
   <div class="hint">"Est. max" is a rough one-rep max worked out from your sets (Epley formula). It's for tracking your progress, not a weight to attempt.</div>`;
 }
 function exProgSheet(id){
-  const pts=[]; for(const s of [...S.sessions].sort((a,b)=>a.date.localeCompare(b.date))){const it=s.items.find(i=>i.ex===id); if(it){const v=Math.max(...it.sets.map(z=>e1rm(z.kg,z.r)));if(v>0)pts.push({d:s.date,v,sets:it.sets})}}
+  const pts=[]; for(const s of [...S.sessions].sort((a,b)=>a.date.localeCompare(b.date))){const it=s.items.find(i=>i.ex===id); if(it){const v=Math.max(0,...WS(it.sets).map(z=>e1rm(z.kg,z.r)));if(v>0)pts.push({d:s.date,v,sets:it.sets})}}
   const name=EXI[id]?.n||pts[0]&&S.sessions.find(s=>s.items.some(i=>i.ex===id)).items.find(i=>i.ex===id).name;
   let chart='';
   if(pts.length>=2){const w=600,h=180,p=26,lo=Math.min(...pts.map(x=>x.v))*0.95,hi=Math.max(...pts.map(x=>x.v))*1.05,span=Math.max(1,daysBetween(pts[0].d,pts[pts.length-1].d));
@@ -639,6 +650,12 @@ function vSet(){
   <div class="row" style="margin-top:10px"><span class="sp">Rest on Sundays</span><input type="checkbox" id="ssun" ${st.sundayRest?'checked':''} style="width:24px;height:24px"></div>
   <label class="f">Missed a beat? Restart the split from today with</label><div class="row"><select id="srot">${ROT().map((r,i)=>`<option value="${i}">${esc(r.n)}</option>`).join('')}</select><button class="btn-s" data-rotreset>Set</button></div>
   <div class="hint">The split follows what you actually log: after Chest &amp; Triceps comes Back &amp; Biceps, whatever the date. Duty days and Sundays are skipped. Mark duty days in the Calendar.</div></div>
+  <h2>Workout</h2><div class="card">
+  <div class="row" style="margin:4px 0"><span class="sp">Log effort (RPE 6–10) per set</span><input type="checkbox" id="srpe" ${st.rpe?'checked':''} style="width:24px;height:24px"></div>
+  <div class="row" style="margin:10px 0 4px"><span class="sp">Lighter day after a duty</span><input type="checkbox" id="spd" ${st.postDuty!==false?'checked':''} style="width:24px;height:24px"></div>
+  <div class="row" style="margin:10px 0 4px"><span class="sp">Rep range for suggestions</span><select id="srr" style="width:120px">${[[6,10],[8,12],[10,15],[12,20]].map(([a,b])=>`<option value="${a}-${b}" ${(st.repLo||8)===a?'selected':''}>${a}–${b}</option>`).join('')}</select></div>
+  <div class="row" style="margin:10px 0 4px"><span class="sp">Barbell weight</span><select id="sbar" style="width:120px">${[20,15,10].map(b=>`<option value="${b}" ${(st.bar||20)===b?'selected':''}>${b} kg</option>`).join('')}</select></div>
+  <div class="hint">Effort: 10 = couldn't do another rep, 8 = two left in the tank. It helps the suggestions tell an easy 10 reps from a grinding one.</div></div>
   <h2>Fitbit</h2><div class="card"><div class="row"><span class="sp">Steps, heart rate and weight from your Fitbit Air, through Apple Health.</span></div><div class="row" style="margin-top:10px"><button class="sp" data-fitguide>Setup steps</button><button class="sp" data-sync>Sync now</button></div></div>
   <h2>Muscle pictures</h2><div class="card"><div class="sub">The detailed muscle pictures are restyled on your phone the first time you open each one, so the first view needs internet. Save them all now so they work at the gym without it (downloads about 7 MB once; best on Wi-Fi).</div><button class="wide" data-illsave style="margin-top:10px">Save all pictures for offline</button></div>
   <h2>Exercises</h2><div class="card row"><span class="sp">Show stretches in the list</span><input type="checkbox" id="sstr" ${st.showStretch?'checked':''} style="width:24px;height:24px"></div>
@@ -657,7 +674,7 @@ function vSet(){
   <div><b>Muscle maps:</b> orange = main muscles, lighter = helpers. Outlines from the open-source react-body-highlighter project (MIT licence). It's a simplified map of muscle groups, not a full anatomy atlas.</div>
   <div><b>Muscle pictures:</b> free medical illustrations from Wikimedia Commons (public domain, CC BY-SA 3.0, and CC BY-SA 2.1 JP from BodyParts3D/Anatomography by DBCLS), recoloured to match the app. Each picture shows its credit. Tap a muscle in any list to see it.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.9</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v2.0</div>`;
 }
 
 /* ---------- Fitbit via Apple Health (Shortcut → clipboard → Sync) ---------- */
@@ -776,8 +793,8 @@ function powerCalc(){
   for(const s of ss){
     xp+=100;
     for(const it of s.items){
-      xp+=5*it.sets.length;
-      const b=Math.max(0,...it.sets.map(z=>e1rm(z.kg,z.r)));
+      xp+=5*WS(it.sets).length;
+      const b=Math.max(0,...WS(it.sets).map(z=>e1rm(z.kg,z.r)));
       if(best[it.ex] && b>best[it.ex]+0.01){xp+=150;prs++}
       best[it.ex]=Math.max(best[it.ex]||0,b);
     }
@@ -821,7 +838,7 @@ function powerSheet(){
 /* ---------- deeper progress ---------- */
 function volume(days=7){
   const from=addDays(today(),-(days-1)), v={};
-  for(const s of S.sessions) if(s.date>=from) for(const it of s.items){const a=EXI[it.ex]?.a||s.areas[0]; if(a) v[a]=(v[a]||0)+it.sets.length}
+  for(const s of S.sessions) if(s.date>=from) for(const it of s.items){const a=EXI[it.ex]?.a||s.areas[0]; if(a) v[a]=(v[a]||0)+WS(it.sets).length}
   return v;
 }
 function volumeCard(){
@@ -830,7 +847,7 @@ function volumeCard(){
   return `<div class="card">${rows}<div class="hint">Sets per area in the last 7 days. The line marks 10 sets, the level research reviews point to for muscle growth. More isn't always better while you're starting out.</div></div>`;
 }
 function trendFor(id){
-  const pts=[]; for(const s of [...S.sessions].sort((a,b)=>a.date.localeCompare(b.date))){const it=s.items.find(i=>i.ex===id); if(it){const v=Math.max(0,...it.sets.map(z=>e1rm(z.kg,z.r)));if(v>0)pts.push({d:s.date,v})}}
+  const pts=[]; for(const s of [...S.sessions].sort((a,b)=>a.date.localeCompare(b.date))){const it=s.items.find(i=>i.ex===id); if(it){const v=Math.max(0,...WS(it.sets).map(z=>e1rm(z.kg,z.r)));if(v>0)pts.push({d:s.date,v})}}
   return pts;
 }
 function liftProjection(id){
@@ -878,7 +895,7 @@ function bodyMap(w,h=190){
 }
 function exWeights(e){const w={};for(const m of e.s||[])w[m]=.5;for(const m of e.p||[])w[m]=1;return w}
 function sessWeights(items){
-  const sc={}; for(const it of items){const e=EXI[it.ex]; if(!e) continue; const n=Math.max(1,it.sets.filter(z=>z.r!==''&&z.r!==0).length||it.sets.length);
+  const sc={}; for(const it of items){const e=EXI[it.ex]; if(!e) continue; const n=Math.max(1,WS(it.sets).filter(z=>z.r!==''&&z.r!==0).length||WS(it.sets).length);
     for(const m of e.p) sc[m]=(sc[m]||0)+n; for(const m of e.s) sc[m]=(sc[m]||0)+n*.5;}
   const mx=Math.max(0,...Object.values(sc)); const w={}; for(const [m,v] of Object.entries(sc)) w[m]=mx?Math.max(.2,v/mx):0; return {w,sc};
 }
@@ -957,7 +974,7 @@ function sessTime(s){const t=new Date(s.t||0); return iso(t)===s.date ? s.t : pa
 function recovery(now=Date.now()){
   const last={};
   for(const s of S.sessions){const at=sessTime(s);
-    for(const it of s.items){const e=EXI[it.ex]; if(!e) continue; const n=it.sets.filter(z=>z.r).length||it.sets.length;
+    for(const it of s.items){const e=EXI[it.ex]; if(!e) continue; const n=WS(it.sets).filter(z=>z.r).length||WS(it.sets).length;
       const add=(m,f)=>{const o=last[m]; if(!o||at>o.at+6*36e5) last[m]={at,load:n*f}; else if(Math.abs(at-o.at)<=6*36e5) o.load+=n*f;};
       for(const m of e.p) add(m,1); for(const m of e.s) add(m,.5);}}
   return RGROUPS.map(m=>{const o=last[m]; if(!o) return {m,st:'ready',pct:1,left:0,never:true};
@@ -1011,13 +1028,17 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
 function kgStep(e,kg){ const eq=(e?.eq||'').toLowerCase(); if(eq.includes('dumbbell')||eq.includes('kettlebell')) return kg>=10?2:1; if(eq.includes('body')) return 0; return 2.5; }
 const roundTo=(v,st)=>st?Math.round(v/st)*st:v;
 // "Try this next": double progression. Work in 8–12 reps; when every working set reaches 12, add weight and drop back to 8.
-function suggest(exId, excludeId){
+function suggest(exId, excludeId){ return adjSuggest(suggestRaw(exId,excludeId),EXI[exId]); }
+function suggestRaw(exId, excludeId){
   const last=lastFor(exId,excludeId); if(!last) return null;
   const e=EXI[exId], W=last.sets.filter(z=>z.type!=='w'&&z.r>0); if(!W.length) return null;
   const top=Math.max(...W.map(z=>+z.kg||0)), work=W.filter(z=>(+z.kg||0)===top), minR=Math.min(...work.map(z=>z.r)), maxR=Math.max(...work.map(z=>z.r));
   const st=kgStep(e,top), lo=S.settings.repLo||8, hi=S.settings.repHi||12;
   if(top===0||st===0){ const r=Math.min(maxR+2,30); return {kg:top,r,why:`Bodyweight: aim for ${r} reps, 2 more than last time.`}; }
   if(minR>=hi) return {kg:+(top+st).toFixed(2),r:lo,why:`You hit ${hi}+ reps on every set last time, so go up ${st} kg and start back at ${lo} reps.`};
+  const rp=work.map(z=>+z.rpe||0).filter(Boolean);
+  if(rp.length&&Math.max(...rp)<=7&&minR>=lo+2) return {kg:+(top+st).toFixed(2),r:lo,why:`Last time felt easy (effort ${Math.max(...rp)}/10 at ${minR}+ reps), so go up ${st} kg.`};
+  if(rp.length&&Math.min(...rp)>=10) return {kg:top,r:minR,why:`Last time was all-out (effort 10/10). Match ${minR} reps at ${top} kg before adding more.`};
   if(minR<lo-2) return {kg:top,r:Math.max(lo-2,minR+1),why:`Last time was tough (${minR} reps). Stay at ${top} kg and aim for 1 more rep.`};
   const r=Math.min(hi,minR+1);
   return {kg:top,r,why:`Same ${top} kg, aim for ${r} reps on every set (last time your lowest was ${minR}).`};
@@ -1055,6 +1076,64 @@ function summarySheet(s, powerBefore, prs){
 }
 // Notes per exercise.
 function noteRow(exId){const n=S.notes?.[exId]||'';return `<div class="note"><input data-note="${exId}" value="${esc(n)}" placeholder="Add a note (seat height, grip, machine…)" enterkeyhint="done"></div>`}
+/* ---------- batch 2: set types, tools, swap, effort, deload, post-duty ---------- */
+const STYPES=[['','Normal'],['w','Warm-up'],['d','Drop set'],['f','To failure']];
+const STAG={w:'W',d:'D',f:'F'};
+// Barbell plate maths: plates per side for a target weight.
+const PLATES=[25,20,15,10,5,2.5,1.25];
+function platesFor(target,bar){let side=(target-bar)/2; if(side<0) return null; const out=[]; for(const p of PLATES){while(side>=p-1e-9){out.push(p);side=+(side-p).toFixed(3)}} return {out,left:+(side*2).toFixed(2)}}
+const isBar=e=>/barbell|e-z/i.test(e?.eq||'');
+function warmups(top,e){ if(!top) return [];
+  const st=isBar(e)?2.5:kgStep(e,top)||1, bar=isBar(e)?(S.settings.bar||20):0;
+  const plan=isBar(e)?[[bar,10],[.5,8],[.7,5],[.85,3]]:[[.5,10],[.75,5]];
+  const L=[]; for(const [f,r] of plan){ const kg=f>1?f:Math.max(bar,roundTo(top*f,st)); if(kg<top&&!L.some(x=>x.kg===kg)) L.push({kg,r}); } return L; }
+function toolsSheet(ix){
+  const A=S.active, it=A.items[ix], e=EXI[it.ex], sg=suggest(it.ex,A.id);
+  const top=+(it.sets.find(z=>z.type!=='w'&&z.kg!=='')?.kg||sg?.kg||0);
+  const W=warmups(top,e), bar=S.settings.bar||20;
+  openSheet(`<div class="sh-h"><button class="btn-x" data-back-workout>Back</button><div class="ttl">Tools</div><span style="min-width:70px"></span></div>
+  <h1 style="font-size:24px">${esc(it.name)}</h1>
+  <h2>Warm-up sets</h2><div class="card">${W.length?W.map(w=>`<div class="li"><div class="sp t">${w.kg} kg × ${w.r}</div><span class="sub">warm-up</span></div>`).join('')+`<button class="btn-p wide" data-addwu="${ix}" style="margin-top:10px">Add these warm-ups</button><div class="hint">Light sets before your ${top} kg working sets. They're marked W and don't count toward stats or bests.</div>`:`<div class="empty">Enter your working weight first, then come back.</div>`}</div>
+  ${isBar(e)?`<h2>Plate calculator</h2><div class="card"><div class="row"><input id="pcw" type="number" inputmode="decimal" step="0.5" value="${top||''}" placeholder="Total kg"><select id="pcb" style="width:120px">${[20,15,10].map(b=>`<option value="${b}" ${bar===b?'selected':''}>${b} kg bar</option>`).join('')}</select></div><div id="pco" style="margin-top:10px"></div></div>`:''}`);
+  if(isBar(e)) drawPlates();
+}
+function drawPlates(){const w=parseFloat($('#pcw')?.value), b=+($('#pcb')?.value||20), o=$('#pco'); if(!o) return;
+  if(!(w>0)){o.innerHTML='<div class="sub">Type the total weight.</div>';return}
+  const r=platesFor(w,b); if(!r){o.innerHTML=`<div class="sub">That's lighter than the ${b} kg bar.</div>`;return}
+  o.innerHTML=`<div class="sub">Each side:</div><div class="plates">${r.out.length?r.out.map(p=>`<span class="plate" style="height:${28+p*1.6}px">${p}</span>`).join(''):'<span class="sub">Just the bar</span>'}</div>${r.left?`<div class="hint">${r.left} kg can't be made with standard plates; closest is ${w-r.left} kg.</div>`:''}`}
+// Swap: same main muscle, gym staples first.
+function swapSheet(ix){
+  const A=S.active, it=A.items[ix], e=EXI[it.ex]; if(!e) return;
+  const pm=e.p[0], L=EX.filter(x=>x.id!==e.id&&x.p[0]===pm&&x.c!=='stretching'&&!A.items.some(i=>i.ex===x.id))
+    .sort((a,b)=>(STAPLE.has(b.id)-STAPLE.has(a.id))||((a.eq===e.eq)-(b.eq===e.eq))||(a.lv==='beginner'?-1:0)-(b.lv==='beginner'?-1:0)).slice(0,14);
+  openSheet(`<div class="sh-h"><button class="btn-x" data-back-workout>Back</button><div class="ttl">Swap</div><span style="min-width:70px"></span></div>
+  <p class="sub">Machine taken? These work the same main muscle (${esc(pm)}) as ${esc(it.name)}.</p>
+  <div class="card">${L.map(x=>`<div class="li" data-swapto="${ix}|${x.id}" style="cursor:pointer"><div class="sp"><div class="t">${esc(x.n)}</div><div class="s">${STAPLE.has(x.id)?'<span class="gold">Gym staple</span> · ':''}${esc(x.eq)} · ${x.lv}</div></div><span class="sub">⇄</span></div>`).join('')}</div>`);
+}
+function doSwap(ix,id){const A=S.active, it=A.items[ix], sg=suggest(id,A.id);
+  A.items[ix]={ex:id,name:EXI[id].n,sets:WS(it.sets).map(()=>({r:'',kg:String(sg?.kg??'')}))}; const a=EXI[id].a; if(a&&!A.areas.includes(a))A.areas.push(a); save(); workoutSheet(); toast(`Swapped to ${EXI[id].n}`)}
+// Deload: suggest an easy week when main lifts stall for ~3 weeks, or after 8 straight weeks of training.
+function deloadInfo(){
+  const t=today(); if(S.deloadUntil&&S.deloadUntil>=t) return {on:true,until:S.deloadUntil};
+  const ex={}; for(const s of S.sessions) for(const i of s.items){(ex[i.ex]=ex[i.ex]||[]).push({d:s.date,v:Math.max(0,...WS(i.sets).map(z=>e1rm(+z.kg,+z.r)))})}
+  let stalled=0, tracked=0;
+  for(const pts of Object.values(ex)){ if(pts.length<4) continue; pts.sort((a,b)=>a.d.localeCompare(b.d));
+    const cut=addDays(t,-21), before=pts.filter(p=>p.d<cut), recent=pts.filter(p=>p.d>=cut); if(!before.length||recent.length<2) continue;
+    tracked++; if(Math.max(...recent.map(p=>p.v))<=Math.max(...before.map(p=>p.v))+0.01) stalled++; }
+  const first=S.sessions.map(s=>s.date).sort()[0], since=S.lastDeload||first, weeks=since?Math.floor(daysBetween(since,t)/7):0;
+  if(tracked>=2&&stalled>=Math.ceil(tracked/2)) return {why:`${stalled} of your ${tracked} main lifts haven't improved in 3 weeks.`};
+  if(weeks>=8) return {why:`You've trained ${weeks} weeks straight without an easy week.`};
+  return null;
+}
+function deloadCard(){const d=deloadInfo(); if(!d) return '';
+  if(d.on) return `<div class="card dl"><div class="kick">Easy week</div><div class="sub" style="margin-top:4px">Until ${fmtD(d.until)}: about 10% lighter and one set fewer. Suggestions already include this.</div><button class="btn-x gold" data-deloadend style="padding-left:0">End easy week early</button></div>`;
+  return `<div class="card dl"><div class="kick">Time for an easy week?</div><div class="sub" style="margin-top:4px">${esc(d.why)} A lighter week (about 10% less weight, one set fewer) often helps you come back stronger.</div><div class="row" style="margin-top:10px"><button class="btn-s" data-deload>Start easy week</button><button class="btn-x" data-deloadno>Not now</button></div></div>`;}
+// Day after a duty: lighter suggestions (on by default, switch in Settings).
+function postDuty(){ if(S.settings.postDuty===false) return false; return S.duties.includes(addDays(today(),-1)); }
+// Adjust a suggestion for deload / post-duty days.
+function adjSuggest(sg,e){ if(!sg) return sg; const dl=deloadInfo()?.on, pd=postDuty(); if(!dl&&!pd) return sg;
+  const st=kgStep(e,sg.kg)||0; const kg=sg.kg&&st?Math.max(st,roundTo(sg.kg*0.9,st)):sg.kg;
+  return {...sg,kg,why:(dl?'Easy week: ':'Post-duty light day: ')+`${kg?kg+' kg, ':''}${sg.r} reps, and one set fewer than usual. Recovery counts too.`, light:true}; }
 /* ---------- sheet ---------- */
 let sheetKind='';
 function openSheet(html,keep){
@@ -1068,7 +1147,7 @@ function closeSheet(){ $('#sheet').classList.remove('open');$('#veil').classList
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button,[data-exd],[data-sess],[data-pick],[data-exprog],[data-day],[data-ill]');
+  const b=e.target.closest('button,[data-exd],[data-sess],[data-pick],[data-exprog],[data-day],[data-ill],[data-swapto]');
   if(e.target.closest('a[href]')) return; if(!b) return;
   const d=b.dataset;
   if(d.tab){go(d.tab);return}
@@ -1079,6 +1158,14 @@ document.addEventListener('click',e=>{
   if('pasteok' in d){const v=$('#ptxt').value;if(importHealth(v))closeSheet();else toast("Still can't read it. Send Claude a screenshot of this screen.");return}
   if('power' in d){powerSheet();return}
   if('loadlast' in d){loadLast();return}
+  if(d.stype){const [i,j]=d.stype.split('.').map(Number),z=S.active.items[i].sets[j],k=STYPES.findIndex(x=>x[0]===(z.type||''));z.type=STYPES[(k+1)%STYPES.length][0];if(!z.type)delete z.type;save();workoutSheet(true);toast(STYPES[(k+1)%STYPES.length][1]);return}
+  if(d.tools!==undefined){toolsSheet(+d.tools);return}
+  if(d.addwu!==undefined){const it=S.active.items[+d.addwu],e=EXI[it.ex],top=+(it.sets.find(z=>z.type!=='w'&&z.kg!=='')?.kg||suggest(it.ex,S.active.id)?.kg||0);const W=warmups(top,e);it.sets=[...W.map(w=>({r:String(w.r),kg:String(w.kg),type:'w'})),...it.sets.filter(z=>z.type!=='w')];save();workoutSheet();toast(`Added ${W.length} warm-up sets`);return}
+  if(d.swap!==undefined){swapSheet(+d.swap);return}
+  if(d.swapto){const [i,id]=d.swapto.split('|');doSwap(+i,id);return}
+  if('deload' in d){S.deloadUntil=addDays(today(),6);S.lastDeload=today();save();render();toast('Easy week started');return}
+  if('deloadno' in d){S.lastDeload=today();save();render();return}
+  if('deloadend' in d){S.deloadUntil=null;save();render();return}
   if('recov' in d){recSheet();return}
   if(d.ill){illSheet(d.ill);return}
   if('illsave' in d){illSaveAll();return}
@@ -1125,6 +1212,7 @@ document.addEventListener('click',e=>{
   if('no' in d){const f=_cn;_cy=_cn=null;f?f():closeSheet();return}
 });
 document.addEventListener('input',e=>{
+  if(e.target.id==='pcw') drawPlates();
   const k=e.target.dataset.set; if(k){const [i,s,f]=k.split('.');S.active.items[+i].sets[+s][f]=e.target.value;save();}
 });
 document.addEventListener('change',e=>{
@@ -1134,6 +1222,12 @@ document.addEventListener('change',e=>{
   if(t.id==='sdpw'){S.settings.daysPerWeek=+t.value;save()}
   if(t.dataset.tgt){const v=parseFloat(t.value);if(v>0)S.targets[t.dataset.tgt]=v;else delete S.targets[t.dataset.tgt];save();const el=$('#tproj');if(el)el.innerHTML=projText(t.dataset.tgt);toast(v>0?'Target saved':'Target removed')}
   if(t.dataset.note){const v=t.value.trim();if(v)S.notes[t.dataset.note]=v;else delete S.notes[t.dataset.note];save();toast(v?'Note saved':'Note removed')}
+  if(t.dataset.rpe){const [i,j]=t.dataset.rpe.split('.').map(Number),z=S.active.items[i].sets[j];if(t.value)z.rpe=+t.value;else delete z.rpe;save()}
+  if(t.id==='srpe'){S.settings.rpe=t.checked;save()}
+  if(t.id==='spd'){S.settings.postDuty=t.checked;save()}
+  if(t.id==='srr'){const [a,b]=t.value.split('-').map(Number);S.settings.repLo=a;S.settings.repHi=b;save();toast(`Suggestions now aim for ${a}–${b} reps`)}
+  if(t.id==='sbar'){S.settings.bar=+t.value;save()}
+  if(t.id==='pcb'){drawPlates()}
   if(t.id==='swake'){S.settings.wake=t.checked;save();t.checked?wakeOn():wakeOff()}
   if(t.id==='ssun'){S.settings.sundayRest=t.checked;save()}
   if(t.dataset.duty){const d=t.dataset.duty;S.duties=t.checked?[...new Set([...S.duties,d])].sort():S.duties.filter(x=>x!==d);save();render();daySheet(d);toast(t.checked?'Marked as duty day':'Duty day removed')}
