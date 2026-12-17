@@ -187,6 +187,9 @@ label.btn{display:inline-block;font:inherit;border:1px solid var(--line);border-
 .fab{position:fixed;right:16px;bottom:calc(78px + var(--safe-b));z-index:6;background:var(--acc);color:#1d0d00;border:0;border-radius:999px;padding:14px 22px;font-family:var(--head);font-weight:700;font-size:18px;letter-spacing:1px;text-transform:uppercase;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .fab.live{background:var(--ok);color:#0d1a10}
 .fab[hidden]{display:none}
+.syncb{display:flex;align-items:center;gap:4px;background:rgba(127,217,154,.08);border:1px solid rgba(127,217,154,.35);border-radius:14px;padding:4px 4px 4px 0;margin:8px 0}
+.syncb>button.sp{display:grid;gap:2px;text-align:left;background:none;border:0;padding:10px 14px}
+.syncb .kick{color:var(--ok)}
 .mdot{width:12px;height:12px;border-radius:4px;flex:none}
 .gold{color:var(--acc-tx)!important;font-weight:600}
 .small{font-size:12px}
@@ -378,6 +381,7 @@ function vTrain(){
   const histH = hist.length ? hist.slice(0,lim).map(s=>`<div class="li" data-sess="${s.id}" style="cursor:pointer"><div class="sp"><div class="t">${s.areas.map(a=>AREA[a].n).join(' · ')||'Workout'}</div><div class="s">${fmtW(s.date)} · ${s.items.length} exercise${s.items.length===1?'':'s'} · ${(n=>n+' set'+(n===1?'':'s'))(s.items.reduce((n,i)=>n+i.sets.filter(z=>z.r).length,0))}</div></div><span class="sub">›</span></div>`).join('') + (hist.length>lim?`<button class="more" data-more="hist">More (${hist.length-lim})</button>`:'')
     : `<div class="empty">Your first session shows up here once you finish it.</div>`;
   return `<div class="row"><div class="sp"><h1><span class="pw">Saiyan</span> Mode</h1><div class="sub">${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</div></div>${ring(thisWeek/dpw,58,'var(--acc)',thisWeek>=dpw?'':`${thisWeek}/${dpw}`)}</div>
+  ${syncBanner()}
   ${todayH}
   ${deloadCard()}
   <div class="duo">${powerMini()}${recMini()}</div>
@@ -638,6 +642,7 @@ function vProg(){
   const bars=`<svg class="chart" viewBox="0 0 600 150">${cnt.map((c,i)=>{const bh=110*c/mxc,x=20+i*72;return `<rect x="${x}" y="${120-bh}" width="44" height="${Math.max(bh,2)}" rx="6" fill="${c>=S.settings.daysPerWeek?'#ff8a2a':'#4a3a30'}"/><text x="${x+22}" y="${114-bh}" text-anchor="middle" fill="var(--tx)" font-size="14">${c||''}</text><text x="${x+22}" y="142" text-anchor="middle" fill="var(--mut)" font-size="12">${fmtD(weeks[i])}</text>`}).join('')}<line x1="10" x2="590" y1="${120-110*S.settings.daysPerWeek/mxc}" y2="${120-110*S.settings.daysPerWeek/mxc}" stroke="var(--ok)" stroke-dasharray="4 4"/></svg>`;
   const lastW=W[W.length-1];
   return `<h1>Progress</h1>
+  ${syncBanner()}
   ${projH}
   <div class="card"><div class="row"><input id="wkg" type="number" inputmode="decimal" step="0.1" placeholder="Today's weight (kg)" style="flex:1"><button class="btn-p" data-addw>Save</button></div>
   ${lastW?`<div class="hint">Last: ${lastW.kg} kg on ${fmtD(lastW.date)}${W.length>1?` · <button class="btn-x" style="padding:0;font-size:12px;color:var(--acc-tx)" data-wlist>All entries</button>`:''}</div>`:''}
@@ -707,7 +712,7 @@ function vSet(){
   <div><b>Muscle maps:</b> orange = main muscles, lighter = helpers. Outlines from the open-source react-body-highlighter project (MIT licence). It's a simplified map of muscle groups, not a full anatomy atlas.</div>
   <div><b>Muscle pictures:</b> free medical illustrations from Wikimedia Commons (public domain, CC BY-SA 3.0, and CC BY-SA 2.1 JP from BodyParts3D/Anatomography by DBCLS), recoloured to match the app. Each picture shows its credit. Tap a muscle in any list to see it.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v2.1</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v2.2</div>`;
 }
 
 /* ---------- Fitbit via Apple Health (Shortcut → clipboard → Sync) ---------- */
@@ -777,6 +782,13 @@ function spark(vals,w=280,h=44,col='#ff8a2a'){
   const lo=Math.min(...nums),hi=Math.max(...nums)||1, X=i=>4+(w-8)*i/(v.length-1), Y=x=>h-4-(h-8)*((x-lo)/((hi-lo)||1));
   let d='',pen=false; v.forEach((x,i)=>{if(x==null){pen=false;return} d+=`${pen?'L':'M'}${X(i).toFixed(1)} ${Y(x).toFixed(1)}`;pen=true});
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="height:${h}px"><path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+// One-tap sync banner: shows when the last sync is over 12 hours old (after the first successful sync).
+function syncBanner(){
+  const L=S.health?.last||0; if(!L||Date.now()-L<12*36e5) return '';
+  if(S.syncSnooze===today()) return '';
+  const h=Math.round((Date.now()-L)/36e5);
+  return `<div class="syncb"><button class="sp" data-sync><span class="kick">Fitbit data ready</span><span class="sub small">Last sync ${h<48?h+' h':Math.round(h/24)+' days'} ago · tap to sync</span></button><button class="btn-x" data-snooze aria-label="Hide until tomorrow">✕</button></div>`;
 }
 function fitCard(){
   const H=S.health; const has=H&&Object.keys(H.d||{}).length;
@@ -1267,6 +1279,7 @@ document.addEventListener('click',e=>{
   if('start' in d){ if(!S.active) newActive(d.start||null); else if(d.start&&!S.active.areas.includes(d.start)){S.active.areas.push(d.start);save()} render(); workoutSheet(); return}
   if('openActive' in d){workoutSheet();return}
   if('sync' in d){syncHealth();return}
+  if('snooze' in d){S.syncSnooze=today();save();render();return}
   if('fitguide' in d){fitGuide();return}
   if('pasteok' in d){const v=$('#ptxt').value;if(importHealth(v))closeSheet();else toast("Still can't read it. Send Claude a screenshot of this screen.");return}
   if('power' in d){powerSheet();return}
