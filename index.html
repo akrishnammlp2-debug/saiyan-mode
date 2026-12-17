@@ -103,6 +103,17 @@ ol.steps li{margin:6px 0}
 svg.chart{width:100%;height:auto;display:block}
 .toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-b));transform:translateX(-50%) translateY(20px);opacity:0;background:var(--card);border:1px solid var(--orange);color:var(--tx);padding:10px 16px;border-radius:12px;z-index:20;transition:.25s;pointer-events:none;font-size:14px}
 .toast.on{opacity:1;transform:translateX(-50%)}
+.hero{background:linear-gradient(135deg,rgba(255,194,61,.14),rgba(255,94,26,.07));border-color:rgba(255,150,40,.45)}
+.big2{font-size:22px;font-weight:800;margin:2px 0}
+.tag.lg{font-size:12px;padding:3px 9px;border-radius:8px}
+.tags.plan{opacity:.45}
+.dk{font-size:10px;margin-top:4px;font-weight:700}
+.dk.ok{color:var(--ok)}.dk.rest{color:var(--mut)}.dk.duty{color:var(--over)}
+.day.restday{opacity:.6;background:repeating-linear-gradient(135deg,var(--bg2) 0 6px,#1d1922 6px 12px)}
+.day{cursor:pointer}
+.day.cd{min-height:64px;padding:6px 1px}
+.wdh div{text-align:center;font-size:11px;color:var(--mut)}
+.no2{width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:var(--gold)}
 .active-card{border-color:var(--orange);box-shadow:0 0 16px rgba(255,122,26,.25)}
 .hint{font-size:12px;color:var(--mut);margin-top:6px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -119,19 +130,23 @@ svg.chart{width:100%;height:auto;display:block}
 /* ---------- constants ---------- */
 const AREAS = [
   {k:'chest',n:'Chest',c:'#ff9a5c'},{k:'back',n:'Back',c:'#5cc8ff'},{k:'shoulders',n:'Shoulders',c:'#c99bff'},
-  {k:'arms',n:'Arms',c:'#ffd75e'},{k:'legs',n:'Legs',c:'#7fd99a'},{k:'core',n:'Core',c:'#ff7eb6'},{k:'cardio',n:'Cardio',c:'#9ad7d0'}
+  {k:'biceps',n:'Biceps',c:'#ffd75e'},{k:'triceps',n:'Triceps',c:'#ffb3a1'},{k:'legs',n:'Legs',c:'#7fd99a'},{k:'core',n:'Core',c:'#ff7eb6'},{k:'cardio',n:'Cardio',c:'#9ad7d0'}
 ];
 const AREA = Object.fromEntries(AREAS.map(a=>[a.k,a]));
-const DEF_INT = {chest:7,back:7,shoulders:7,arms:7,legs:7,core:4,cardio:3};
+// 3-day split (her routine, Dec 2026). Rest days: duty days + Sundays; the rotation waits on rest days.
+const DEF_ROT = [{n:'Chest & Triceps',a:['chest','triceps']},{n:'Back & Biceps',a:['back','biceps']},{n:'Legs & Shoulders',a:['legs','shoulders']}];
+// Duty days copied once from Inemuri's December posting roster (dates only). Edited here in the Calendar, never synced.
+const DEF_DUTY = ['2026-12-01','2026-12-04','2026-12-07','2026-12-10','2026-12-13','2026-12-16','2026-12-19','2026-12-22','2026-12-25','2026-12-28','2026-12-31'];
 const KEY = 'saiyan.v1';
 const DAY = 864e5;
 
 /* ---------- storage ---------- */
-function blank(){return {sessions:[],weights:[],active:null,settings:{goalKg:null,heightCm:null,daysPerWeek:4,intervals:{...DEF_INT},showStretch:false}}}
+function blank(){return {sessions:[],weights:[],active:null,settings:{goalKg:null,daysPerWeek:4,showStretch:false,sundayRest:true,rot:DEF_ROT,rotStart:{date:'2026-12-17',i:0}},duties:[...DEF_DUTY]}}
 let S;
 try{S = JSON.parse(localStorage.getItem(KEY)) || blank()}catch(e){S = blank()}
 S.settings = Object.assign(blank().settings, S.settings||{});
-S.settings.intervals = Object.assign({...DEF_INT}, S.settings.intervals||{});
+if(!Array.isArray(S.duties)) S.duties=[...DEF_DUTY];
+for(const x of S.sessions) x.areas=x.areas.filter(a=>a!=='arms');
 function save(){try{localStorage.setItem(KEY, JSON.stringify(S))}catch(e){toast("Couldn't save on this device. Try Export in Settings so nothing is lost.")}}
 
 /* ---------- helpers ---------- */
@@ -167,15 +182,6 @@ const IMG = p=>`https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exerci
 /* ---------- derived data ---------- */
 function sessionsSorted(){return [...S.sessions].sort((a,b)=>b.date.localeCompare(a.date)||b.t-a.t)}
 function lastTrained(area){let best=null;for(const s of S.sessions) if(s.areas.includes(area) && (!best||s.date>best)) best=s.date;return best}
-function pending(){
-  const t=today();
-  return AREAS.map(a=>{
-    const lt=lastTrained(a.k), iv=S.settings.intervals[a.k]||7;
-    const since = lt ? daysBetween(lt,t) : null;
-    const left = lt ? iv-since : 0;
-    return {...a,lt,since,iv,left};
-  }).sort((x,y)=>x.left-y.left || (x.since===null?-1:0));
-}
 function lastFor(exId, excludeId){
   for(const s of sessionsSorted()){ if(s.id===excludeId) continue;
     const it=s.items.find(i=>i.ex===exId); if(it && it.sets.some(z=>z.r)) return {date:s.date,sets:it.sets.filter(z=>z.r)}; }
@@ -188,14 +194,38 @@ function setsText(sets){
 }
 function weekStart(d){const x=new Date(d);const wd=(x.getDay()+6)%7;x.setDate(x.getDate()-wd);return iso(x)}
 
+/* ---------- plan: rotation + rest days ---------- */
+const ROT = ()=>S.settings.rot;
+function restWhy(d){ if(S.duties.includes(d)) return 'Duty'; if(S.settings.sundayRest && parse(d).getDay()===0) return 'Sunday'; return ''; }
+function rotOf(s){ if(Number.isInteger(s.rot)) return s.rot;
+  const set=[...s.areas].sort().join(); const i=ROT().findIndex(r=>[...r.a].sort().join()===set); return i; }
+function addDays(d,n){const x=parse(d);x.setDate(x.getDate()+n);return iso(x)}
+// Map date -> {i, rest} for the next `n` days. The next split follows the last split you actually did.
+function plan(n=100){
+  const t=today(), out={};
+  const done=sessionsSorted().filter(s=>rotOf(s)>=0);
+  let next, from=t;
+  const last=done[0];
+  if(last && last.date>=S.settings.rotStart.date){ next=(rotOf(last)+1)%ROT().length; if(last.date===t) from=addDays(t,1); }
+  else { next=S.settings.rotStart.i; if(S.settings.rotStart.date>t) from=S.settings.rotStart.date; }
+  if(last && last.date===t) out[t]={i:rotOf(last),done:true};
+  for(let k=0,d=from;k<n;k++,d=addDays(d,1)){
+    const why=restWhy(d); if(why){out[d]={rest:why};continue}
+    out[d]={i:next}; next=(next+1)%ROT().length;
+  }
+  return out;
+}
+function dayDone(d){return S.sessions.filter(s=>s.date===d)}
+
 /* ---------- tabs ---------- */
 const ICO = {
   train:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>',
   lib:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5h6v14H4zM14 5h6v14h-6zM6.5 9h1M16.5 9h1"/></svg>',
   prog:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>'
 };
-const TABS=[['train','Train'],['lib','Exercises'],['prog','Progress'],['set','Settings']];
+const TABS=[['train','Train'],['cal','Calendar'],['lib','Exercises'],['prog','Progress'],['set','Settings']];
 let tab='train';
 function drawTabs(){$('#tabs').innerHTML=TABS.map(([k,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${ICO[k]}${n}</button>`).join('')}
 function go(k){tab=k;drawTabs();render();window.scrollTo(0,0)}
@@ -203,37 +233,81 @@ function go(k){tab=k;drawTabs();render();window.scrollTo(0,0)}
 /* ---------- views ---------- */
 let moreOpen={};
 function render(){
-  const v={train:vTrain,lib:vLib,prog:vProg,set:vSet}[tab]();
+  const v={train:vTrain,cal:vCal,lib:vLib,prog:vProg,set:vSet}[tab]();
   $('#app').innerHTML=v;
   if(tab==='lib') bindLib();
 }
 
+function splitTags(areas){return areas.map(a=>`<span class="tag" style="background:${AREA[a].c}">${AREA[a].n.slice(0,2)}</span>`).join('')}
 function vTrain(){
-  const t=today(), ws=weekStart(new Date()), dpw=S.settings.daysPerWeek;
-  const weekDates=[...Array(7)].map((_,i)=>{const d=parse(ws);d.setDate(d.getDate()+i);return iso(d)});
+  const t=today(), ws=weekStart(new Date()), dpw=S.settings.daysPerWeek, P=plan();
+  const weekDates=[...Array(7)].map((_,i)=>addDays(ws,i));
   const thisWeek=new Set(S.sessions.filter(s=>s.date>=weekDates[0]&&s.date<=weekDates[6]).map(s=>s.date)).size;
   const days=weekDates.map(d=>{
-    const ar=[...new Set(S.sessions.filter(s=>s.date===d).flatMap(s=>s.areas))];
-    return `<div class="day ${d===t?'today':''}"><div class="d">${parse(d).toLocaleDateString('en-IN',{weekday:'short'})}</div><div class="n">${parse(d).getDate()}</div><div class="tags">${ar.map(a=>`<span class="tag" style="background:${AREA[a].c}">${AREA[a].n.slice(0,2)}</span>`).join('')}</div></div>`}).join('');
-  const P=pending();
-  const pend=P.map(p=>{
-    const over=p.lt && p.left<0;
-    const pct = p.lt ? Math.min(1,p.since/p.iv) : 1;
-    const col = !p.lt ? 'var(--mut)' : p.left<=0 ? (over?'var(--over)':'var(--warn)') : 'var(--ok)';
-    const s = !p.lt ? 'Not trained yet' : p.since===0 ? 'Done today' : p.left>0 ? `Due in ${p.left} day${p.left>1?'s':''}` : p.left===0 ? 'Due today' : `${-p.left} day${p.left<-1?'s':''} overdue`;
-    return `<button class="pa ${over?'over':''}" data-start="${p.k}">${ring(pct,42,col,p.lt?String(p.since)+'d':'–')}<div><div class="t">${p.n}</div><div class="s">${s}</div></div></button>`}).join('');
-  const act = S.active ? `<div class="card active-card row"><div class="sp"><div style="font-weight:700">Workout in progress</div><div class="sub">${S.active.areas.map(a=>AREA[a].n).join(' · ')||'No area picked'} · ${S.active.items.length} exercise${S.active.items.length===1?'':'s'}</div></div><button class="btn-p" data-open-active>Continue</button></div>`
-    : `<button class="btn-p wide" data-start="" style="margin-top:6px;padding:14px">Power up · start workout</button>`;
+    const done=[...new Set(dayDone(d).flatMap(s=>s.areas))], p=P[d], why=restWhy(d);
+    let body='';
+    if(done.length) body=`<div class="tags">${splitTags(done)}</div><div class="dk ok">✓</div>`;
+    else if(d>=t && p && !p.rest) body=`<div class="tags plan">${splitTags(ROT()[p.i].a)}</div>`;
+    else if(why) body=`<div class="dk ${why==='Duty'?'duty':'rest'}">${why==='Duty'?'Duty':'Rest'}</div>`;
+    return `<div class="day ${d===t?'today':''} ${why&&!done.length?'restday':''}" data-day="${d}"><div class="d">${parse(d).toLocaleDateString('en-IN',{weekday:'short'})}</div><div class="n">${parse(d).getDate()}</div>${body}</div>`}).join('');
+  // today card
+  let todayH; const pt=P[t], doneT=dayDone(t);
+  if(S.active) todayH=`<div class="card active-card row"><div class="sp"><div style="font-weight:700">Workout in progress</div><div class="sub">${S.active.areas.map(a=>AREA[a].n).join(' · ')||'No area picked'} · ${S.active.items.length} exercise${S.active.items.length===1?'':'s'}</div></div><button class="btn-p" data-open-active>Continue</button></div>`;
+  else if(doneT.length) todayH=`<div class="card hero row"><div class="sp"><div class="sub">Today</div><div class="big2">Done · ${esc(pt&&pt.done?ROT()[pt.i].n:doneT[0].areas.map(a=>AREA[a].n).join(' & '))}</div><div class="sub">Next up: ${nextName(P,t)}</div></div>${ring(1,58)}</div>`;
+  else if(pt && pt.rest) todayH=`<div class="card row"><div class="sp"><div class="sub">Today</div><div class="big2">${pt.rest==='Duty'?'Duty day · rest':'Sunday · rest'}</div><div class="sub">Next up: ${nextName(P,t)}</div></div><button class="btn-s" data-start="" >Train anyway</button></div>`;
+  else { const r=ROT()[pt.i]; todayH=`<div class="card hero"><div class="sub">Today</div><div class="big2">${esc(r.n)}</div><div class="tags" style="justify-content:flex-start;margin:6px 0 10px">${r.a.map(a=>`<span class="tag lg" style="background:${AREA[a].c}">${AREA[a].n}</span>`).join('')}</div><button class="btn-p wide" data-startrot="${pt.i}" style="padding:14px">Power up · start ${esc(r.n)}</button></div>`; }
+  // coming up
+  const up=Object.entries(P).filter(([d,p])=>d>t&&!p.rest).slice(0,3);
+  const upH=up.map(([d,p])=>`<div class="li"><div class="sp"><div class="t">${esc(ROT()[p.i].n)}</div><div class="s">${fmtW(d)}</div></div><div class="tags">${splitTags(ROT()[p.i].a)}</div></div>`).join('');
+  // last trained
+  const lt=AREAS.map(a=>({...a,lt:lastTrained(a.k)}));
+  const ltH=lt.map(a=>`<span class="pill" style="border-color:${a.c}55"><span style="color:${a.c}">${a.n}</span> ${a.lt?(a.lt===t?'today':daysBetween(a.lt,t)+'d ago'):'–'}</span>`).join('');
   const hist=sessionsSorted();
   const lim=moreOpen.hist?hist.length:4;
-  const histH = hist.length ? hist.slice(0,lim).map(s=>`<div class="li" data-sess="${s.id}" style="cursor:pointer"><div class="sp"><div class="t">${s.areas.map(a=>AREA[a].n).join(' · ')||'Workout'}</div><div class="s">${fmtW(s.date)} · ${s.items.length} exercise${s.items.length===1?'':'s'} · ${s.items.reduce((n,i)=>n+i.sets.filter(z=>z.r).length,0)} set${s.items.reduce((n,i)=>n+i.sets.filter(z=>z.r).length,0)===1?'':'s'}</div></div><span class="sub">›</span></div>`).join('') + (hist.length>lim?`<button class="more" data-more="hist">More (${hist.length-lim})</button>`:'')
+  const histH = hist.length ? hist.slice(0,lim).map(s=>`<div class="li" data-sess="${s.id}" style="cursor:pointer"><div class="sp"><div class="t">${s.areas.map(a=>AREA[a].n).join(' · ')||'Workout'}</div><div class="s">${fmtW(s.date)} · ${s.items.length} exercise${s.items.length===1?'':'s'} · ${(n=>n+' set'+(n===1?'':'s'))(s.items.reduce((n,i)=>n+i.sets.filter(z=>z.r).length,0))}</div></div><span class="sub">›</span></div>`).join('') + (hist.length>lim?`<button class="more" data-more="hist">More (${hist.length-lim})</button>`:'')
     : `<div class="empty">Your first session shows up here once you finish it.</div>`;
   return `<div class="row"><div class="sp"><h1><span class="pw">Saiyan</span> Mode</h1><div class="sub">${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</div></div>${ring(thisWeek/dpw,58,'var(--gold)',thisWeek>=dpw?'':`${thisWeek}/${dpw}`)}</div>
-  ${act}
+  ${todayH}
   <h2>This week</h2><div class="week">${days}</div>
-  <h2>What's pending</h2><div class="pend">${pend}</div>
-  <div class="hint">Tap an area to start a workout for it. The ring fills as the area gets closer to due.</div>
+  <h2>Coming up</h2><div class="card">${upH||'<div class="empty">Nothing planned.</div>'}</div>
+  <h2>Last trained</h2><div class="meta">${ltH}</div>
   <h2>Recent sessions</h2><div class="card">${histH}</div>`;
+}
+function nextName(P,t){const e=Object.entries(P).find(([d,p])=>d>t&&!p.rest);return e?`${esc(ROT()[e[1].i].n)} · ${fmtW(e[0])}`:'–'}
+
+/* --- calendar --- */
+let calM=null;
+function vCal(){
+  const t=today(); if(!calM) calM=t.slice(0,7);
+  const [y,m]=calM.split('-').map(Number), first=new Date(y,m-1,1), P=plan(200);
+  const lead=(first.getDay()+6)%7, dim=new Date(y,m,0).getDate();
+  let cells='';
+  for(let i=0;i<lead;i++) cells+='<div></div>';
+  for(let dd=1;dd<=dim;dd++){
+    const d=`${y}-${pad(m)}-${pad(dd)}`, done=[...new Set(dayDone(d).flatMap(s=>s.areas))], p=P[d], why=restWhy(d);
+    let b='';
+    if(done.length) b=`<div class="tags">${splitTags(done)}</div>`;
+    else if(d>=t&&p&&!p.rest) b=`<div class="tags plan">${splitTags(ROT()[p.i].a)}</div>`;
+    if(why) b+=`<div class="dk ${why==='Duty'?'duty':'rest'}">${why==='Duty'?'Duty':'Rest'}</div>`;
+    cells+=`<div class="day cd ${d===t?'today':''} ${why&&!done.length?'restday':''}" data-day="${d}"><div class="n">${dd}</div>${b}</div>`;
+  }
+  const mDuty=S.duties.filter(d=>d.startsWith(calM)).length, mDone=new Set(S.sessions.filter(s=>s.date.startsWith(calM)).map(s=>s.date)).size;
+  return `<h1>Calendar</h1>
+  <div class="row" style="margin:10px 0"><button class="btn-s" data-calm="-1" aria-label="Previous month">‹</button><div class="sp" style="text-align:center;font-weight:700">${first.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</div><button class="btn-s" data-calm="1" aria-label="Next month">›</button></div>
+  <div class="week wdh">${['M','T','W','T','F','S','S'].map(x=>`<div>${x}</div>`).join('')}</div>
+  <div class="week">${cells}</div>
+  <div class="sub" style="margin-top:10px">${mDone} workout day${mDone===1?'':'s'} · ${mDuty} duty day${mDuty===1?'':'s'} this month</div>
+  <div class="meta" style="margin-top:8px">${ROT().map(r=>`<span class="pill">${splitTags(r.a)} ${esc(r.n)}</span>`).join('')}</div>
+  <div class="hint">Faded tags = planned, bright = done. Tap a day to see it or mark it as a duty day.</div>`;
+}
+function daySheet(d){
+  const P=plan(200), p=P[d], why=restWhy(d), done=dayDone(d), t=today();
+  openSheet(`<div class="sh-h"><button class="btn-x" data-close>Close</button><div class="ttl">${fmtW(d)}</div><span style="min-width:70px"></span></div>
+  ${done.length?done.map(s=>`<div class="li" data-sess="${s.id}" style="cursor:pointer"><div class="sp"><div class="t">Done · ${s.areas.map(a=>AREA[a].n).join(' & ')}</div><div class="s">${s.items.map(i=>esc(i.name)).join(', ')}</div></div><span class="sub">›</span></div>`).join('')
+   : why ? `<p class="big2">${why==='Duty'?'Duty day · rest':'Sunday · rest'}</p>` : d>=t&&p ? `<p class="big2">Planned: ${esc(ROT()[p.i].n)}</p>` : `<p class="sub">No workout logged.</p>`}
+  <div class="card row" style="margin-top:12px"><span class="sp">Duty day</span><input type="checkbox" data-duty="${d}" ${S.duties.includes(d)?'checked':''} style="width:24px;height:24px"></div>
+  <div class="hint">Duty days are rest days. The split moves to the next free day.</div>
+  ${!done.length&&d<=t?`<button class="btn wide" data-logday="${d}" style="margin-top:12px">Log a workout for this day</button>`:''}`,true);
 }
 
 /* --- library --- */
@@ -280,7 +354,7 @@ function exDetail(id){
 }
 
 /* --- workout --- */
-function newActive(area){S.active={id:uid(),date:today(),areas:area?[area]:[],items:[],t:Date.now()};save()}
+function newActive(area,rot,date){S.active={id:uid(),date:date||today(),areas:Number.isInteger(rot)?[...ROT()[rot].a]:area?[area]:[],items:[],t:Date.now()};if(Number.isInteger(rot))S.active.rot=rot;save()}
 function addToActive(id){
   if(!S.active) newActive(EXI[id]?.a);
   if(S.active.items.some(i=>i.ex===id)){toast('Already in this workout');return}
@@ -456,8 +530,10 @@ function vSet(){
   <h2>Goal</h2><div class="card">
   <label class="f">Goal weight (kg)</label><input id="sgoal" type="number" inputmode="decimal" step="0.1" value="${st.goalKg??''}" placeholder="e.g. 58">
   <label class="f">Workout days per week</label><select id="sdpw">${[2,3,4,5,6,7].map(n=>`<option ${st.daysPerWeek==n?'selected':''}>${n}</option>`).join('')}</select></div>
-  <h2>Train each area every…</h2><div class="card">${AREAS.map(a=>`<div class="row" style="margin:6px 0"><span class="sp" style="color:${a.c};font-weight:600">${a.n}</span><select data-int="${a.k}" style="width:120px">${[2,3,4,5,6,7,10,14].map(n=>`<option value="${n}" ${st.intervals[a.k]==n?'selected':''}>${n} days</option>`).join('')}</select></div>`).join('')}
-  <div class="hint">This decides when an area shows as due on the Train page.</div></div>
+  <h2>Your split</h2><div class="card">${ROT().map((r,i)=>`<div class="li"><span class="no2">${i+1}</span><div class="sp t">${esc(r.n)}</div><div class="tags">${splitTags(r.a)}</div></div>`).join('')}
+  <div class="row" style="margin-top:10px"><span class="sp">Rest on Sundays</span><input type="checkbox" id="ssun" ${st.sundayRest?'checked':''} style="width:24px;height:24px"></div>
+  <label class="f">Missed a beat? Restart the split from today with</label><div class="row"><select id="srot">${ROT().map((r,i)=>`<option value="${i}">${esc(r.n)}</option>`).join('')}</select><button class="btn-s" data-rotreset>Set</button></div>
+  <div class="hint">The split follows what you actually log: after Chest &amp; Triceps comes Back &amp; Biceps, whatever the date. Duty days and Sundays are skipped. Mark duty days in the Calendar.</div></div>
   <h2>Exercises</h2><div class="card row"><span class="sp">Show stretches in the list</span><input type="checkbox" id="sstr" ${st.showStretch?'checked':''} style="width:24px;height:24px"></div>
   <h2>Your data</h2><div class="card">
   <div class="sub">Everything is stored on this phone only. Export now and then so you have a copy.</div>
@@ -465,11 +541,11 @@ function vSet(){
   <input type="file" id="ifile" accept="application/json,.json" hidden>
   <button class="btn-x btn-d wide" data-wipe style="margin-top:12px">Erase all data</button></div>
   <h2>How it works</h2><div class="card sub" style="display:grid;gap:8px">
-  <div><b>Train:</b> the week strip shows which areas you trained each day. "What's pending" lists areas by how soon they're due, using the gaps you set above.</div>
+  <div><b>Train:</b> shows today's split from your 3-day routine. Faded tags are planned days, bright tags are done. Duty days and Sundays are rest days, and the split waits for the next free day.</div>
   <div><b>Logging:</b> start a workout, add exercises, type reps and kg. The blue line shows what you did last time so you know what to beat.</div>
   <div><b>Progress:</b> the time to your goal uses your own weigh-ins from the last 6 weeks, shown as a range. The "typical rate" line uses the common guideline of 0.5–1% of body weight a week.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.0</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.1</div>`;
 }
 
 /* ---------- sheet ---------- */
@@ -484,11 +560,16 @@ function closeSheet(){ $('#sheet').classList.remove('open');$('#veil').classList
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button,[data-exd],[data-sess],[data-pick],[data-exprog]'); if(!b) return;
+  const b=e.target.closest('button,[data-exd],[data-sess],[data-pick],[data-exprog],[data-day]'); if(!b) return;
   const d=b.dataset;
   if(d.tab){go(d.tab);return}
   if('start' in d){ if(!S.active) newActive(d.start||null); else if(d.start&&!S.active.areas.includes(d.start)){S.active.areas.push(d.start);save()} render(); workoutSheet(); return}
   if('openActive' in d){workoutSheet();return}
+  if(d.startrot!==undefined){if(!S.active)newActive(null,+d.startrot);render();workoutSheet();return}
+  if(d.day){daySheet(d.day);return}
+  if(d.calm){const [y,m]=calM.split('-').map(Number),x=new Date(y,m-1+(+d.calm),1);calM=`${x.getFullYear()}-${pad(x.getMonth()+1)}`;render();return}
+  if(d.logday){if(S.active){toast('Finish or discard the open workout first');return}newActive(null,undefined,d.logday);closeSheet();render();workoutSheet();return}
+  if('rotreset' in d){S.settings.rotStart={date:today(),i:+$('#srot').value};save();toast('Split restarted from today');render();return}
   if('close' in d){closeSheet();render();return}
   if(d.more){moreOpen[d.more]=true;render();return}
   if(d.larea!==undefined){LF.area=d.larea;libLim=30;render();return}
@@ -525,7 +606,8 @@ document.addEventListener('change',e=>{
   if(t.id==='wdate'&&S.active){S.active.date=t.value||today();save()}
   if(t.id==='sgoal'){const v=parseFloat(t.value);S.settings.goalKg=v>20&&v<300?r1(v):null;save();toast('Goal saved')}
   if(t.id==='sdpw'){S.settings.daysPerWeek=+t.value;save()}
-  if(t.dataset.int){S.settings.intervals[t.dataset.int]=+t.value;save()}
+  if(t.id==='ssun'){S.settings.sundayRest=t.checked;save()}
+  if(t.dataset.duty){const d=t.dataset.duty;S.duties=t.checked?[...new Set([...S.duties,d])].sort():S.duties.filter(x=>x!==d);save();render();daySheet(d);toast(t.checked?'Marked as duty day':'Duty day removed')}
   if(t.id==='sstr'){S.settings.showStretch=t.checked;save()}
   if(t.id==='ifile'&&t.files[0]){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.sessions))throw 0;S=Object.assign(blank(),d);S.settings=Object.assign(blank().settings,d.settings||{});save();render();toast('Backup restored')}catch(_){toast("That file doesn't look like a Saiyan Mode backup")}};r.readAsText(t.files[0]);t.value=''}
 });

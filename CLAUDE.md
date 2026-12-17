@@ -6,3 +6,4 @@ Apoorva's personal gym tracker (iPhone web app on GitHub Pages: https://akrishna
 - Her goals: fat loss + strength + muscle + general fitness; headline metric is body weight. She picks training areas herself. Logs sets × reps × kg. Wears a Fitbit.
 - Work style: plain language, small batches, plan → OK → build → test → push. Bump `V` in sw.js on every release. Test at 390 px before pushing.
 - Batch 2 (planned): Fitbit sync (verify current Fitbit/Google API first), deeper progress analysis, power level and streaks.
+- v1.1 (17 Dec 2026): 3-day split Chest & Triceps → Back & Biceps → Legs & Shoulders (started 17 Dec with Chest & Triceps). Rest on duty days and Sundays; the split waits on rest days and follows what she actually logs. Duty dates were copied once from Inemuri's data/posting.json (Dec 2026 posting) into `S.duties`; she edits them in the Calendar. Never link or sync with Inemuri (her choice).
