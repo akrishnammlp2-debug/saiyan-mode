@@ -124,6 +124,13 @@ svg.chart{width:100%;height:auto;display:block}
 .no2{width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:var(--acc-tx)}
 .active-card{border-color:var(--acc)}
 .hint{font-size:12px;color:var(--mut);margin-top:6px}
+.bmap{display:flex;justify-content:center;gap:10px;margin:6px 0}
+.bm{text-align:center}
+.bm svg{display:block}
+.mapcard{display:block;padding:10px}
+.mini{background:none;border:0;padding:0;display:flex}
+.mini .bmap{gap:2px;margin:0}.mini .bm .sub{display:none}
+.mdot{width:12px;height:12px;border-radius:4px;flex:none}
 .gold{color:var(--acc-tx)!important;font-weight:600}
 .small{font-size:12px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;text-align:center}
@@ -299,7 +306,7 @@ function vTrain(){
   if(S.active) todayH=`<div class="card active-card row"><div class="sp"><div style="font-weight:700">Workout in progress</div><div class="sub">${S.active.areas.map(a=>AREA[a].n).join(' · ')||'No area picked'} · ${S.active.items.length} exercise${S.active.items.length===1?'':'s'}</div></div><button class="btn-p" data-open-active>Continue</button></div>`;
   else if(doneT.length) todayH=`<div class="card hero row"><div class="sp"><div class="kick">Today</div><div class="big2">Done · ${esc(pt&&pt.done?ROT()[pt.i].n:doneT[0].areas.map(a=>AREA[a].n).join(' & '))}</div><div class="sub">Next up: ${nextName(P,t)}</div></div>${ring(1,58)}</div>`;
   else if(pt && pt.rest) todayH=`<div class="card row"><div class="sp"><div class="kick">Today</div><div class="big2">${pt.rest==='Duty'?'Duty day · rest':'Sunday · rest'}</div><div class="sub">Next up: ${nextName(P,t)}</div></div><button class="btn-s" data-start="" >Train anyway</button></div>`;
-  else { const r=ROT()[pt.i]; todayH=`<div class="card hero"><div class="kick">Today · ${new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric'})}</div><div class="big2">${esc(r.n)}</div><div class="tags" style="justify-content:flex-start;margin:6px 0 10px">${r.a.map(a=>`<span class="tag lg" style="background:${AREA[a].c}">${AREA[a].n}</span>`).join('')}</div><button class="btn-p wide" data-startrot="${pt.i}" style="padding:14px">Start workout</button></div>`; }
+  else { const r=ROT()[pt.i]; todayH=`<div class="card hero"><div class="kick">Today · ${new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric'})}</div><div class="big2">${esc(r.n)}</div><div class="row" style="align-items:center"><div class="tags sp" style="justify-content:flex-start;margin:6px 0 10px">${r.a.map(a=>`<span class="tag lg" style="background:${AREA[a].c}">${AREA[a].n}</span>`).join('')}</div><button class="mini" data-mplan="${pt.i}" aria-label="See muscles for ${esc(r.n)}">${bodyMap(areaWeights(r.a),78)}</button></div><button class="btn-p wide" data-startrot="${pt.i}" style="padding:14px">Start workout</button></div>`; }
   // coming up
   const up=Object.entries(P).filter(([d,p])=>d>t&&!p.rest).slice(0,3);
   const upH=up.map(([d,p])=>`<div class="li"><div class="sp"><div class="t">${esc(ROT()[p.i].n)}</div><div class="s">${fmtW(d)}</div></div><div class="tags">${splitTags(ROT()[p.i].a)}</div></div>`).join('');
@@ -393,6 +400,7 @@ function exDetail(id){
   ${e.im.length?`<div class="imgs">${e.im.map(p=>`<img loading="lazy" alt="" src="${IMG(p)}" onerror="this.remove()">`).join('')}</div>`:''}
   <div class="sub">Main: ${e.p.join(', ')}${e.s.length?` · Also: ${e.s.join(', ')}`:''}</div>
   ${last?`<div class="last" style="margin-top:8px">Your last: ${setsText(last.sets)} (${fmtD(last.date)})</div>`:''}
+  <h2>Muscles worked</h2>${bodyMap(exWeights(e),200)}${muscleList(exWeights(e))}
   <h2>How to do it</h2><ol class="steps">${e.i.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>
   <button class="btn-p wide" data-addex="${e.id}">Add to workout</button>
   <div class="hint">Pictures need internet. Steps work offline.</div>`);
@@ -420,6 +428,7 @@ function workoutSheet(keep){
   openSheet(`<div class="sh-h"><button class="btn-x" data-close>Hide</button><div class="ttl">Workout</div><button class="btn-x" style="color:var(--acc-tx);font-weight:700" data-finish>Finish</button></div>
   <label class="f">Date</label><input type="date" id="wdate" value="${A.date}" max="${today()}">
   <label class="f">Areas</label><div class="chips">${AREAS.map(a=>`<button class="chip ${A.areas.includes(a.k)?'on':''}" data-warea="${a.k}">${a.n}</button>`).join('')}</div>
+  ${A.items.length?(()=>{const {w}=sessWeights(A.items);return `<button class="card wide mapcard" data-mwork>${bodyMap(w,120)}<div class="sub small" style="text-align:center">Muscles hit so far · tap for details</div></button>`})():''}
   ${items||'<div class="empty">Add your first exercise below.</div>'}
   <button class="btn-p wide" data-picker style="margin-top:8px">＋ Add exercise</button>
   <div class="row" style="margin-top:12px"><span class="sub sp">Rest timer</span>${[60,90,120,180].map(n=>`<button class="chip ${(S.settings.restLen||90)===n?'on':''}" data-rest="${n}">${n<120?n+'s':n/60+'m'}</button>`).join('')}</div>
@@ -456,6 +465,7 @@ function sessionSheet(id){
   const s=S.sessions.find(x=>x.id===id); if(!s) return;
   openSheet(`<div class="sh-h"><button class="btn-x" data-close>Close</button><div class="ttl">${fmtW(s.date)}</div><span style="min-width:70px"></span></div>
   <div class="meta">${s.areas.map(a=>`<span class="pill" style="color:${AREA[a].c}">${AREA[a].n}</span>`).join('')}</div>
+  ${(()=>{const {w,sc}=sessWeights(s.items);return bodyMap(w,200)+`<h2>Muscles worked</h2>`+muscleList(w,sc)+`<h2>Exercises</h2>`})()}
   ${s.items.map(i=>`<div class="li"><div class="sp"><div class="t">${esc(i.name)}</div><div class="s">${i.sets.map(z=>`${z.r} × ${z.kg} kg`).join(' · ')}</div></div></div>`).join('')}
   <button class="btn-x btn-d wide" data-delsess="${s.id}" style="margin-top:16px">Delete this session</button>`);
 }
@@ -598,8 +608,9 @@ function vSet(){
   <div><b>Progress:</b> the time to your goal uses your own weigh-ins from the last 6 weeks, shown as a range. The "typical rate" line uses the common guideline of 0.5–1% of body weight a week.</div>
   <div><b>Power level:</b> points for workouts, sets, sticking to your split and new bests. Tap the card on Train to see how it works. Duty days and Sundays never break a streak.</div>
   <div><b>Fitbit:</b> the Shortcut copies the last 4 weeks from Apple Health; Sync reads it. Weights from your Fitbit fill in days you didn't type one yourself.</div>
+  <div><b>Muscle maps:</b> orange = main muscles, lighter = helpers. Outlines from the open-source react-body-highlighter project (MIT licence). It's a simplified map of muscle groups, not a full anatomy atlas.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.3</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.4</div>`;
 }
 
 /* ---------- Fitbit via Apple Health (Shortcut → clipboard → Sync) ---------- */
@@ -788,6 +799,39 @@ function restTick(){
 let actx;
 function beep(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,actx.currentTime);g.gain.exponentialRampToValueAtTime(.25,actx.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+.5);o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.55)}catch(e){}}
 
+/* ---------- muscle map (react-body-highlighter outlines, MIT) ---------- */
+let BODY=null;
+async function loadBody(){try{BODY=await fetch('data/body.json?v=1').then(r=>r.json())}catch(e){BODY=null}}
+// free-exercise-db muscle → regions on the map
+const MREG={abdominals:['abs','obliques'],chest:['chest'],lats:['upper-back'],'middle back':['upper-back','trapezius'],'lower back':['lower-back'],traps:['trapezius'],shoulders:['front-deltoids','back-deltoids'],neck:['neck'],biceps:['biceps'],triceps:['triceps'],forearms:['forearm'],quadriceps:['quadriceps'],hamstrings:['hamstring'],glutes:['gluteal'],calves:['calves','left-soleus','right-soleus'],adductors:['adductor'],abductors:['abductors']};
+// area (split) → muscles, for planned days
+const AMUS={chest:['chest'],triceps:['triceps'],back:['lats','middle back','traps','lower back'],biceps:['biceps','forearms'],legs:['quadriceps','hamstrings','glutes','calves','adductors','abductors'],shoulders:['shoulders'],core:['abdominals'],cardio:[]};
+// anatomical names for each muscle group
+const ANAT={chest:'Pectoralis major and minor',shoulders:'Deltoid (anterior, lateral, posterior)',triceps:'Triceps brachii',biceps:'Biceps brachii, brachialis',forearms:'Brachioradialis, wrist flexors and extensors',lats:'Latissimus dorsi','middle back':'Rhomboids, middle trapezius',traps:'Trapezius','lower back':'Erector spinae',abdominals:'Rectus abdominis, obliques',quadriceps:'Quadriceps femoris',hamstrings:'Biceps femoris, semitendinosus, semimembranosus',glutes:'Gluteus maximus and medius',calves:'Gastrocnemius, soleus',adductors:'Adductor longus, magnus and brevis',abductors:'Gluteus medius, tensor fasciae latae',neck:'Sternocleidomastoid, upper trapezius'};
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+// w: {muscleGroup: weight 0..1}. Returns front+back SVGs.
+function bodyMap(w,h=190){
+  if(!BODY) return '';
+  const reg={}; for(const [m,v] of Object.entries(w)) for(const r of MREG[m]||[]) reg[r]=Math.max(reg[r]||0,v);
+  const side=(k,lab)=>`<div class="bm"><svg viewBox="0 0 100 220" style="height:${h}px" role="img" aria-label="${lab} view of the body, worked muscles in orange">${BODY[k].map(([m,ps])=>{const v=reg[m]||0;const f=v>=.75?'#ff8a2a':v>0.3?'rgba(255,138,42,.6)':v>0?'rgba(255,138,42,.32)':'#2e2833';return ps.map(p=>`<polygon points="${p}" fill="${f}" stroke="#0f0d12" stroke-width=".6"/>`).join('')}).join('')}</svg><div class="sub small">${lab}</div></div>`;
+  return `<div class="bmap">${side('front','Front')}${side('back','Back')}</div>`;
+}
+function exWeights(e){const w={};for(const m of e.s||[])w[m]=.5;for(const m of e.p||[])w[m]=1;return w}
+function sessWeights(items){
+  const sc={}; for(const it of items){const e=EXI[it.ex]; if(!e) continue; const n=Math.max(1,it.sets.filter(z=>z.r!==''&&z.r!==0).length||it.sets.length);
+    for(const m of e.p) sc[m]=(sc[m]||0)+n; for(const m of e.s) sc[m]=(sc[m]||0)+n*.5;}
+  const mx=Math.max(0,...Object.values(sc)); const w={}; for(const [m,v] of Object.entries(sc)) w[m]=mx?Math.max(.2,v/mx):0; return {w,sc};
+}
+function muscleList(w,sc){
+  const rows=Object.entries(w).sort((a,b)=>b[1]-a[1]);
+  if(!rows.length) return '';
+  return `<div class="mlist">${rows.map(([m,v])=>`<div class="li"><span class="mdot" style="background:${v>=.75?'#ff8a2a':v>.3?'rgba(255,138,42,.6)':'rgba(255,138,42,.32)'}"></span><div class="sp"><div class="t">${cap(m)}</div><div class="s">${esc(ANAT[m]||'')}</div></div>${sc?`<span class="sub">${r1(sc[m])} set${sc[m]===1?'':'s'}</span>`:`<span class="sub">${v>=1?'Main':'Helps'}</span>`}</div>`).join('')}</div>`;
+}
+function areaWeights(areas){const w={};for(const a of areas)for(const m of AMUS[a]||[])w[m]=1;return w}
+function musclesSheet(title,w,sc,note){
+  openSheet(`<div class="sh-h"><button class="btn-x" data-close>Close</button><div class="ttl">${esc(title)}</div><span style="min-width:70px"></span></div>
+  ${bodyMap(w,260)}${note?`<div class="hint" style="text-align:center">${note}</div>`:''}<h2>Muscles</h2>${muscleList(w,sc)}`);
+}
 /* ---------- sheet ---------- */
 let sheetKind='';
 function openSheet(html,keep){
@@ -809,6 +853,8 @@ document.addEventListener('click',e=>{
   if('fitguide' in d){fitGuide();return}
   if('pasteok' in d){const v=$('#ptxt').value;if(importHealth(v))closeSheet();return}
   if('power' in d){powerSheet();return}
+  if(d.mplan!==undefined){const r=ROT()[+d.mplan];musclesSheet(r.n,areaWeights(r.a),null,'The muscles this split trains');return}
+  if('mwork' in d){const {w,sc}=sessWeights(S.active.items);musclesSheet('Muscles hit so far',w,sc,'Darker orange = more sets. Counts main muscles fully and helper muscles as half.');return}
   if(d.rest){restStart(+d.rest);workoutSheet(true);return}
   if('reststop' in d){restStop();return}
   if(d.done){const [i,j]=d.done.split('.').map(Number),it=S.active.items[i],z=it.sets[j];
@@ -875,7 +921,7 @@ function exportData(){
 RT.len=S.settings.restLen||90;
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 drawTabs(); render();
-loadEx().then(()=>render());
+Promise.all([loadEx(),loadBody()]).then(()=>render());
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
