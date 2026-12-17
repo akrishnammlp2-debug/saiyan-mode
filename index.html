@@ -377,10 +377,18 @@ function daySheet(d){
 
 /* --- library --- */
 let LF={area:'chest',eq:'',q:'',lv:''};
+const norm=t=>String(t).toLowerCase().replace(/[-_()/,.]+/g,' ').replace(/\s+/g,' ').trim();
+const SYN={'pull down':'pulldown','pull-down':'pulldown','db':'dumbbell','bb':'barbell','abs':'abdominals','lat':'lats','tricep':'triceps','bicep':'biceps','quad':'quadriceps','quads':'quadriceps','hammy':'hamstrings','glute':'glutes','delts':'shoulders','delt':'shoulders','pecs':'chest','pec':'chest'};
+function hay(e){return e._h||(e._h=norm([e.n,e.eq,e.p.join(' '),e.s.join(' '),e.c,AREA[e.a]?.n||''].join(' ')))}
 function libList(){
-  const q=LF.q.trim().toLowerCase();
-  return EX.filter(e=>(!LF.area||e.a===LF.area)&&(!LF.eq||e.eq===LF.eq)&&(!LF.lv||e.lv===LF.lv)&&(S.settings.showStretch||e.c!=='stretching')&&(!q||e.n.toLowerCase().includes(q)))
-    .sort((a,b)=>(STAPLE.has(b.id)-STAPLE.has(a.id))||(a.lv==='beginner'?0:a.lv==='intermediate'?1:2)-(b.lv==='beginner'?0:b.lv==='intermediate'?1:2)||a.n.localeCompare(b.n));
+  let q=norm(LF.q); for(const [k,v] of Object.entries(SYN)) q=q.replace(new RegExp('\\b'+k+'\\b','g'),v);
+  const words=q?q.split(' ').map(w=>w.replace(/s$/,'')):[];
+  const byArea=!words.length; // when searching, look through every area
+  return EX.filter(e=>(!byArea||!LF.area||e.a===LF.area)&&(!LF.eq||e.eq===LF.eq)&&(!LF.lv||e.lv===LF.lv)&&(S.settings.showStretch||e.c!=='stretching')&&(!words.length||words.every(w=>hay(e).includes(w))))
+    .sort((a,b)=>{
+    const lv=e=>e.lv==='beginner'?0:e.lv==='intermediate'?1:2;
+    const sc=e=>{if(!words.length)return 0;const n=norm(e.n);return (STAPLE.has(e.id)?4:0)+(words.every(w=>n.includes(w))?2:0)+(n.startsWith(words[0])?1:0)-(/band|chain/.test(n)&&!words.some(w=>/band|chain/.test(w))?1:0)};
+    return (sc(b)-sc(a))||(STAPLE.has(b.id)-STAPLE.has(a.id))||(lv(a)-lv(b))||a.n.localeCompare(b.n);});
 }
 function vLib(){
   if(!EX.length) return `<h1>Exercises</h1><div class="empty">The exercise list didn't load. Open the app once with internet so it can save a copy for offline use.</div>`;
@@ -395,8 +403,9 @@ function vLib(){
 let libLim=30;
 function drawLibList(pickMode){
   const L=libList(), el=pickMode?$('#plist'):$('#llist'); if(!el) return;
-  el.innerHTML = L.length ? L.slice(0,libLim).map(e=>`<div class="li" ${pickMode?`data-pick="${e.id}"`:`data-exd="${e.id}"`} style="cursor:pointer"><div class="sp"><div class="t">${esc(e.n)}</div><div class="s">${STAPLE.has(e.id)?'<span style="color:var(--acc-tx)">Gym staple</span> · ':''}${esc(e.eq)} · ${e.lv} · ${e.p.join(', ')}</div></div><span class="sub">${pickMode?'＋':'›'}</span></div>`).join('')+(L.length>libLim?`<button class="more" data-libmore="${pickMode?1:0}">Show more (${L.length-libLim})</button>`:'')
-    : `<div class="empty">No exercises match. Try another filter.</div>`;
+  const qn=LF.q.trim(); const head=qn?`<div class="sub small" style="padding:4px 0 6px">${L.length} result${L.length===1?'':'s'} across all areas</div>`:'';
+  el.innerHTML = L.length ? head+L.slice(0,libLim).map(e=>`<div class="li" ${pickMode?`data-pick="${e.id}"`:`data-exd="${e.id}"`} style="cursor:pointer"><div class="sp"><div class="t">${esc(e.n)}</div><div class="s">${STAPLE.has(e.id)?'<span style="color:var(--acc-tx)">Gym staple</span> · ':''}${esc(e.eq)} · ${e.lv} · ${e.p.join(', ')}</div></div><span class="sub">${pickMode?'＋':'›'}</span></div>`).join('')+(L.length>libLim?`<button class="more" data-libmore="${pickMode?1:0}">Show more (${L.length-libLim})</button>`:'')
+    : `<div class="empty">${qn?`Nothing matches "${esc(qn)}". Try one word, like "curl" or "squat".`:'No exercises match. Try another filter.'}</div>`;
 }
 function bindLib(){
   drawLibList(false);
@@ -625,7 +634,7 @@ function vSet(){
   <div><b>Muscle maps:</b> orange = main muscles, lighter = helpers. Outlines from the open-source react-body-highlighter project (MIT licence). It's a simplified map of muscle groups, not a full anatomy atlas.</div>
   <div><b>Muscle pictures:</b> free medical illustrations from Wikimedia Commons (public domain, CC BY-SA 3.0, and CC BY-SA 2.1 JP from BodyParts3D/Anatomography by DBCLS), recoloured to match the app. Each picture shows its credit. Tap a muscle in any list to see it.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.7.1</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.7.2</div>`;
 }
 
 /* ---------- Fitbit via Apple Health (Shortcut → clipboard → Sync) ---------- */
@@ -979,8 +988,8 @@ document.addEventListener('click',e=>{
   if('export' in d){exportData();return}
   if('import' in d){$('#ifile').click();return}
   if('wipe' in d){confirmSheet('Erase everything?','All workouts, weights and settings on this phone will be deleted. Export a backup first if you want to keep them.','Erase',()=>{S=blank();save();closeSheet();render();toast('All data erased')},closeSheet);return}
-  if(d.yes){_cy&&_cy();return}
-  if(d.no){_cn&&_cn();return}
+  if('yes' in d){const f=_cy;_cy=_cn=null;f&&f();return}
+  if('no' in d){const f=_cn;_cy=_cn=null;f?f():closeSheet();return}
 });
 document.addEventListener('input',e=>{
   const k=e.target.dataset.set; if(k){const [i,s,f]=k.split('.');S.active.items[+i].sets[+s][f]=e.target.value;save();}
