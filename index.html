@@ -148,6 +148,14 @@ svg.chart{width:100%;height:auto;display:block}
 .rrow b{font-family:var(--head);font-size:22px;font-weight:700}
 .rdot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:0}
 .recwarn{font-size:13px;color:var(--warn);background:rgba(255,179,71,.1);border:1px solid rgba(255,179,71,.3);border-radius:10px;padding:8px 10px;margin:4px 0 10px}
+.try{background:rgba(255,138,42,.08);border:1px solid rgba(255,138,42,.28);border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:13px;display:grid;gap:2px}
+.try b{font-family:var(--head);font-size:18px;letter-spacing:.4px;color:var(--acc-tx);font-weight:700}.try span{color:var(--mut)}
+.note input{font-size:16px;padding:8px 10px;background:transparent;border:1px dashed var(--line);color:var(--tx);margin-bottom:8px}
+.rep{display:grid;gap:2px;text-align:left;border-color:rgba(255,138,42,.4)}
+.rep b{font-family:var(--head);font-size:18px;text-transform:uppercase;letter-spacing:.6px;color:var(--acc-tx)}
+.prb{position:fixed;left:16px;right:16px;top:calc(12px + var(--safe-t));z-index:30;background:var(--acc);color:#1d0d00;border-radius:14px;padding:12px 16px;transform:translateY(-160%);transition:transform .3s;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.prb.on{transform:none}
+.prt{font-family:var(--head);font-size:20px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}.prs{font-size:14px;font-weight:600}
 .mdot{width:12px;height:12px;border-radius:4px;flex:none}
 .gold{color:var(--acc-tx)!important;font-weight:600}
 .small{font-size:12px}
@@ -192,6 +200,7 @@ input,select,textarea{font-size:16px}
 <div class="veil" id="veil"></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
+<div id="prb" class="prb" role="status"><div class="prt"></div><div class="prs"></div></div>
 <div id="rtimer" class="rtimer"><div class="rt-b"><i></i></div><div class="row"><span class="sub sp">Rest</span><span class="rt-t">1:30</span><button class="btn-x" data-reststop>Skip</button></div></div>
 <script>
 'use strict';
@@ -214,7 +223,7 @@ let S;
 try{S = JSON.parse(localStorage.getItem(KEY)) || blank()}catch(e){S = blank()}
 S.settings = Object.assign(blank().settings, S.settings||{});
 if(!Array.isArray(S.duties)) S.duties=[...DEF_DUTY];
-S.health=S.health||{d:{},last:0}; S.targets=S.targets||{};
+S.health=S.health||{d:{},last:0}; S.targets=S.targets||{}; S.notes=S.notes||{};
 for(const x of S.sessions) x.areas=x.areas.filter(a=>a!=='arms');
 function save(){try{localStorage.setItem(KEY, JSON.stringify(S))}catch(e){toast("Couldn't save on this device. Try Export in Settings so nothing is lost.")}}
 
@@ -428,6 +437,7 @@ function exDetail(id){
   ${e.im.length?`<div class="imgs">${e.im.map(p=>`<img loading="lazy" alt="" src="${IMG(p)}" onerror="this.remove()">`).join('')}</div>`:''}
   <div class="sub">Main: ${e.p.join(', ')}${e.s.length?` · Also: ${e.s.join(', ')}`:''}</div>
   ${last?`<div class="last" style="margin-top:8px">Your last: ${setsText(last.sets)} (${fmtD(last.date)})</div>`:''}
+  <h2>Your note</h2>${noteRow(e.id)}
   <h2>Muscles worked</h2>${bodyMap(exWeights(e),200)}${muscleList(exWeights(e))}
   <h2>How to do it</h2><ol class="steps">${e.i.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>
   <button class="btn-p wide" data-addex="${e.id}">Add to workout</button>
@@ -448,20 +458,25 @@ function addToActive(id){
 function workoutSheet(keep){
   const A=S.active; if(!A) return;
   const items=A.items.map((it,ix)=>{
-    const last=lastFor(it.ex,A.id);
+    const last=lastFor(it.ex,A.id), sg=suggest(it.ex,A.id);
     return `<div class="ex"><div class="row"><div class="sp nm" data-exd="${it.ex}" style="cursor:pointer">${esc(it.name)}</div><button class="btn-x" data-rmex="${ix}" aria-label="Remove">✕</button></div>
     <div class="last">${last?`Last time: ${setsText(last.sets)} (${fmtD(last.date)})`:'First time, find a weight you can do with good form'}</div>
-    <table class="sets"><tr><th></th><th>Reps</th><th>kg</th><th></th><th></th></tr>${it.sets.map((z,si)=>`<tr><td class="no">${si+1}</td><td><input inputmode="numeric" enterkeyhint="next" data-set="${ix}.${si}.r" value="${esc(z.r)}" placeholder="${last?.sets[si]?.r??'10'}"></td><td><input inputmode="decimal" enterkeyhint="done" data-set="${ix}.${si}.kg" value="${esc(z.kg)}" placeholder="${last?.sets[si]?.kg??'0'}"></td><td class="del"><button class="ck ${z.ok?'on':''}" data-done="${ix}.${si}" aria-label="Set done">✓</button></td><td class="del"><button class="btn-x" data-rmset="${ix}.${si}" aria-label="Remove set">−</button></td></tr>`).join('')}</table>
+    ${sg?`<div class="try"><b>Try: ${sg.kg?sg.kg+' kg × ':''}${sg.r} reps</b><span>${esc(sg.why)}</span></div>`:''}
+    ${noteRow(it.ex)}
+    <table class="sets"><tr><th></th><th>Reps</th><th>kg</th><th></th><th></th></tr>${it.sets.map((z,si)=>`<tr><td class="no">${si+1}</td><td><input inputmode="numeric" enterkeyhint="next" data-set="${ix}.${si}.r" value="${esc(z.r)}" placeholder="${sg?.r??last?.sets[si]?.r??'10'}"></td><td><input inputmode="decimal" enterkeyhint="done" data-set="${ix}.${si}.kg" value="${esc(z.kg)}" placeholder="${sg?.kg??last?.sets[si]?.kg??'0'}"></td><td class="del"><button class="ck ${z.ok?'on':''}" data-done="${ix}.${si}" aria-label="Set done">✓</button></td><td class="del"><button class="btn-x" data-rmset="${ix}.${si}" aria-label="Remove set">−</button></td></tr>`).join('')}</table>
     <button class="btn-s" data-addset="${ix}" style="margin-top:6px">＋ Set</button></div>`}).join('');
   openSheet(`<div class="sh-h"><button class="btn-x" data-close>Hide</button><div class="ttl">Workout</div><button class="btn-x" style="color:var(--acc-tx);font-weight:700" data-finish>Finish</button></div>
   <label class="f">Date</label><input type="date" id="wdate" value="${A.date}" max="${today()}">
   <label class="f">Areas</label><div class="chips">${AREAS.map(a=>`<button class="chip ${A.areas.includes(a.k)?'on':''}" data-warea="${a.k}">${a.n}</button>`).join('')}</div>
   ${A.items.length?(()=>{const {w}=sessWeights(A.items);return `<button class="card wide mapcard" data-mwork>${bodyMap(w,120)}<div class="sub small" style="text-align:center">Muscles hit so far · tap for details</div></button>`})():''}
+  ${(()=>{const L=lastOfSplit(A.rot,A.areas);return L&&L.items.some(i=>!A.items.some(x=>x.ex===i.ex))?`<button class="card wide rep" data-loadlast><b>Repeat last ${esc(Number.isInteger(A.rot)?ROT()[A.rot].n:'workout')}</b><span class="sub small">${fmtD(L.date)} · ${L.items.map(i=>esc(i.name)).slice(0,3).join(', ')}${L.items.length>3?' …':''}</span></button>`:''})()}
   ${items||'<div class="empty">Add your first exercise below.</div>'}
   <button class="btn-p wide" data-picker style="margin-top:8px">＋ Add exercise</button>
   <div class="row" style="margin-top:12px"><span class="sub sp">Rest timer</span>${[60,90,120,180].map(n=>`<button class="chip ${(S.settings.restLen||90)===n?'on':''}" data-rest="${n}">${n<120?n+'s':n/60+'m'}</button>`).join('')}</div>
+  <div class="row" style="margin-top:12px"><span class="sub sp">Keep screen on</span><input type="checkbox" id="swake" ${S.settings.wake!==false?'checked':''} style="width:24px;height:24px"></div>
   <button class="btn-x btn-d wide" data-discard style="margin-top:16px">Discard this workout</button>
-  <div class="hint" style="text-align:center">Empty sets are skipped when you finish. "Hide" keeps the workout open for later.</div>`, keep);
+  <div class="hint" style="text-align:center">Empty sets are skipped when you finish. "Hide" keeps the workout open for later. "Try" uses double progression: work in 8–12 reps, and when every set reaches 12, add a little weight.</div>`, keep);
+  wakeOn();
 }
 let pickReturn=false;
 function picker(){
@@ -477,17 +492,18 @@ function picker(){
 }
 function finish(){
   const A=S.active;
-  A.items=A.items.map(i=>({...i,sets:i.sets.map(z=>({r:+z.r||0,kg:+z.kg||0})).filter(z=>z.r>0)})).filter(i=>i.sets.length);
+  A.items=A.items.map(i=>({...i,sets:i.sets.map(z=>({r:+z.r||0,kg:+z.kg||0,...(z.type?{type:z.type}:{}),...(z.rpe?{rpe:+z.rpe}:{})})).filter(z=>z.r>0)})).filter(i=>i.sets.length);
   if(!A.items.length){toast('Log at least one set first');workoutSheet(true);return}
   if(!A.areas.length) A.areas=[...new Set(A.items.map(i=>EXI[i.ex]?.a).filter(Boolean))];
   const prs=[];
   for(const it of A.items){
-    const best=Math.max(...it.sets.map(z=>e1rm(z.kg,z.r)));
-    let prev=0; for(const s of S.sessions) for(const i of s.items) if(i.ex===it.ex) for(const z of i.sets) prev=Math.max(prev,e1rm(z.kg,z.r));
-    if(prev>0&&best>prev) prs.push(it.name);
+    const best=Math.max(...it.sets.filter(z=>z.type!=='w').map(z=>e1rm(z.kg,z.r)),0);
+    const prev=bestBefore(it.ex,A.id);
+    if(prev>0&&best>prev) prs.push({name:it.name,v:best});
   }
-  S.sessions.push(A);S.active=null;restStop();save();closeSheet();render();
-  toast(prs.length?`New best: ${prs.slice(0,2).join(', ')}`:'Workout saved. Nice work.');
+  const pb=powerCalc().xp;
+  S.sessions.push(A);S.active=null;restStop();wakeOff();save();render();
+  summarySheet(A,pb,prs);
 }
 function sessionSheet(id){
   const s=S.sessions.find(x=>x.id===id); if(!s) return;
@@ -641,7 +657,7 @@ function vSet(){
   <div><b>Muscle maps:</b> orange = main muscles, lighter = helpers. Outlines from the open-source react-body-highlighter project (MIT licence). It's a simplified map of muscle groups, not a full anatomy atlas.</div>
   <div><b>Muscle pictures:</b> free medical illustrations from Wikimedia Commons (public domain, CC BY-SA 3.0, and CC BY-SA 2.1 JP from BodyParts3D/Anatomography by DBCLS), recoloured to match the app. Each picture shows its credit. Tap a muscle in any list to see it.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.8</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.9</div>`;
 }
 
 /* ---------- Fitbit via Apple Health (Shortcut → clipboard → Sync) ---------- */
@@ -985,6 +1001,60 @@ function recWarn(areas){
   const bad=R.filter(r=>want.has(r.m)&&r.st==='fat');
   return bad.length?`<div class="recwarn">${bad.map(r=>cap(r.m)).join(', ')} still fatigued, ready in ${leftTxt(Math.max(...bad.map(r=>r.left)))}. Go lighter on ${bad.length===1?'it':'them'} or swap the order.</div>`:'';
 }
+/* ---------- batch: coaching during a workout ---------- */
+// Keep the screen on while a workout is open (Screen Wake Lock API; silently skipped where unsupported).
+let WL=null;
+async function wakeOn(){ if(!S.active||S.settings.wake===false||WL) return; try{ WL=await navigator.wakeLock.request('screen'); WL.addEventListener('release',()=>{WL=null}); }catch(e){} }
+function wakeOff(){ try{WL&&WL.release()}catch(e){} WL=null; }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') wakeOn(); });
+// Weight step for the next increase.
+function kgStep(e,kg){ const eq=(e?.eq||'').toLowerCase(); if(eq.includes('dumbbell')||eq.includes('kettlebell')) return kg>=10?2:1; if(eq.includes('body')) return 0; return 2.5; }
+const roundTo=(v,st)=>st?Math.round(v/st)*st:v;
+// "Try this next": double progression. Work in 8–12 reps; when every working set reaches 12, add weight and drop back to 8.
+function suggest(exId, excludeId){
+  const last=lastFor(exId,excludeId); if(!last) return null;
+  const e=EXI[exId], W=last.sets.filter(z=>z.type!=='w'&&z.r>0); if(!W.length) return null;
+  const top=Math.max(...W.map(z=>+z.kg||0)), work=W.filter(z=>(+z.kg||0)===top), minR=Math.min(...work.map(z=>z.r)), maxR=Math.max(...work.map(z=>z.r));
+  const st=kgStep(e,top), lo=S.settings.repLo||8, hi=S.settings.repHi||12;
+  if(top===0||st===0){ const r=Math.min(maxR+2,30); return {kg:top,r,why:`Bodyweight: aim for ${r} reps, 2 more than last time.`}; }
+  if(minR>=hi) return {kg:+(top+st).toFixed(2),r:lo,why:`You hit ${hi}+ reps on every set last time, so go up ${st} kg and start back at ${lo} reps.`};
+  if(minR<lo-2) return {kg:top,r:Math.max(lo-2,minR+1),why:`Last time was tough (${minR} reps). Stay at ${top} kg and aim for 1 more rep.`};
+  const r=Math.min(hi,minR+1);
+  return {kg:top,r,why:`Same ${top} kg, aim for ${r} reps on every set (last time your lowest was ${minR}).`};
+}
+function bestBefore(exId,excludeId){let b=0;for(const s of S.sessions){if(s.id===excludeId)continue;for(const i of s.items)if(i.ex===exId)for(const z of i.sets)if(z.type!=='w')b=Math.max(b,e1rm(+z.kg,+z.r))}return b}
+function prBanner(name,val){
+  const el=$('#prb'); if(!el) return;
+  el.querySelector('.prt').textContent=`New best on ${name}`; el.querySelector('.prs').textContent=`Est. max ${Math.round(val)} kg`;
+  el.classList.add('on'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'),3500);
+}
+// Repeat the last workout of the same split.
+function lastOfSplit(rot,areas){
+  const key=[...(areas||[])].sort().join();
+  return sessionsSorted().find(s=>(Number.isInteger(rot)&&rotOf(s)===rot)||(!Number.isInteger(rot)&&[...s.areas].sort().join()===key));
+}
+function loadLast(){
+  const A=S.active; const L=lastOfSplit(A.rot,A.areas); if(!L) return;
+  for(const it of L.items){ if(A.items.some(i=>i.ex===it.ex)) continue;
+    const sg=suggest(it.ex,A.id); const n=it.sets.length;
+    A.items.push({ex:it.ex,name:it.name,sets:Array.from({length:n},(_,k)=>({r:'',kg:String(it.sets[k]?.type==='w'?it.sets[k].kg:(sg?.kg??it.sets[k]?.kg??'')),type:it.sets[k]?.type||''}))}); }
+  save(); workoutSheet(true); toast(`Loaded ${L.items.length} exercise${L.items.length===1?'':'s'} from ${fmtD(L.date)}`);
+}
+// Finish summary.
+function summarySheet(s, powerBefore, prs){
+  const vol=s.items.reduce((a,i)=>a+i.sets.filter(z=>z.type!=='w').reduce((b,z)=>b+z.r*z.kg,0),0);
+  const sets=s.items.reduce((a,i)=>a+i.sets.filter(z=>z.type!=='w').length,0);
+  const mins=s.date===today()?Math.round((Date.now()-s.t)/6e4):null;
+  const P=powerCalc(); const {w,sc}=sessWeights(s.items);
+  openSheet(`<div class="sh-h"><span style="min-width:70px"></span><div class="ttl">Workout done</div><button class="btn-x gold" data-close>Done</button></div>
+  <div class="big2" style="text-align:center;margin-top:6px">${esc(s.areas.map(a=>AREA[a].n).join(' & ')||'Workout')}</div>
+  <div class="grid3"><div><div class="stat">${mins!==null&&mins<300?mins:'–'}</div><div class="sub small">minutes</div></div><div><div class="stat">${Math.round(vol).toLocaleString('en-IN')}</div><div class="sub small">kg lifted</div></div><div><div class="stat">${sets}</div><div class="sub small">sets</div></div></div>
+  <div class="card power" style="margin-top:12px"><div class="row"><div class="sp"><div class="sub">Power level</div><div class="pl">${P.xp.toLocaleString('en-IN')}</div></div><div style="text-align:right"><div class="tier">+${(P.xp-powerBefore).toLocaleString('en-IN')}</div><div class="sub small">${P.tier} · Level ${P.L}</div></div></div></div>
+  ${prs.length?`<h2>New bests</h2><div class="card">${prs.map(p=>`<div class="li"><div class="sp t">${esc(p.name)}</div><div class="gold">${Math.round(p.v)} kg est. max</div></div>`).join('')}</div>`:''}
+  <h2>Muscles worked</h2>${bodyMap(w,170)}${muscleList(w,sc)}`);
+}
+// Notes per exercise.
+function noteRow(exId){const n=S.notes?.[exId]||'';return `<div class="note"><input data-note="${exId}" value="${esc(n)}" placeholder="Add a note (seat height, grip, machine…)" enterkeyhint="done"></div>`}
 /* ---------- sheet ---------- */
 let sheetKind='';
 function openSheet(html,keep){
@@ -1008,6 +1078,7 @@ document.addEventListener('click',e=>{
   if('fitguide' in d){fitGuide();return}
   if('pasteok' in d){const v=$('#ptxt').value;if(importHealth(v))closeSheet();else toast("Still can't read it. Send Claude a screenshot of this screen.");return}
   if('power' in d){powerSheet();return}
+  if('loadlast' in d){loadLast();return}
   if('recov' in d){recSheet();return}
   if(d.ill){illSheet(d.ill);return}
   if('illsave' in d){illSaveAll();return}
@@ -1016,7 +1087,8 @@ document.addEventListener('click',e=>{
   if(d.rest){restStart(+d.rest);workoutSheet(true);return}
   if('reststop' in d){restStop();return}
   if(d.done){const [i,j]=d.done.split('.').map(Number),it=S.active.items[i],z=it.sets[j];
-    if(!z.ok){const last=lastFor(it.ex,S.active.id);if(z.r==='')z.r=String(last?.sets[j]?.r??10);if(z.kg==='')z.kg=String(last?.sets[j]?.kg??'');z.ok=true;restStart();}
+    if(!z.ok){const last=lastFor(it.ex,S.active.id),sg=suggest(it.ex,S.active.id);if(z.r==='')z.r=String(sg?.r??last?.sets[j]?.r??10);if(z.kg==='')z.kg=String(sg?.kg??last?.sets[j]?.kg??'');z.ok=true;restStart();
+      if(z.type!=='w'){const v=e1rm(+z.kg,+z.r),prev=bestBefore(it.ex,S.active.id),now=Math.max(0,...it.sets.filter(x=>x!==z&&x.ok&&x.type!=='w').map(x=>e1rm(+x.kg,+x.r)));if(prev>0&&v>prev+0.01&&v>now)prBanner(it.name,v);}}
     else z.ok=false;
     save();workoutSheet(true);return}
   if(d.startrot!==undefined){if(!S.active)newActive(null,+d.startrot);render();workoutSheet();return}
@@ -1039,7 +1111,7 @@ document.addEventListener('click',e=>{
   if(d.rmset){const [i,s]=d.rmset.split('.').map(Number);S.active.items[i].sets.splice(s,1);save();workoutSheet(true);return}
   if(d.rmex){S.active.items.splice(+d.rmex,1);save();workoutSheet(true);return}
   if('finish' in d){finish();return}
-  if('discard' in d){confirmSheet('Discard this workout?','Nothing from it will be saved.','Discard',()=>{S.active=null;save();closeSheet();render()},()=>workoutSheet());return}
+  if('discard' in d){confirmSheet('Discard this workout?','Nothing from it will be saved.','Discard',()=>{S.active=null;restStop();wakeOff();save();closeSheet();render()},()=>workoutSheet());return}
   if(d.sess){sessionSheet(d.sess);return}
   if(d.delsess){confirmSheet('Delete this session?','This removes it from your history and progress.','Delete',()=>{S.sessions=S.sessions.filter(s=>s.id!==d.delsess);save();closeSheet();render();toast('Session deleted')},()=>sessionSheet(d.delsess));return}
   if('addw' in d){const v=parseFloat($('#wkg').value);if(!(v>20&&v<300)){toast('Enter your weight in kg, e.g. 62.4');return}const t=today();S.weights=S.weights.filter(w=>w.date!==t);S.weights.push({date:t,kg:r1(v)});save();render();toast('Weight saved');return}
@@ -1061,6 +1133,8 @@ document.addEventListener('change',e=>{
   if(t.id==='sgoal'){const v=parseFloat(t.value);S.settings.goalKg=v>20&&v<300?r1(v):null;save();toast('Goal saved')}
   if(t.id==='sdpw'){S.settings.daysPerWeek=+t.value;save()}
   if(t.dataset.tgt){const v=parseFloat(t.value);if(v>0)S.targets[t.dataset.tgt]=v;else delete S.targets[t.dataset.tgt];save();const el=$('#tproj');if(el)el.innerHTML=projText(t.dataset.tgt);toast(v>0?'Target saved':'Target removed')}
+  if(t.dataset.note){const v=t.value.trim();if(v)S.notes[t.dataset.note]=v;else delete S.notes[t.dataset.note];save();toast(v?'Note saved':'Note removed')}
+  if(t.id==='swake'){S.settings.wake=t.checked;save();t.checked?wakeOn():wakeOff()}
   if(t.id==='ssun'){S.settings.sundayRest=t.checked;save()}
   if(t.dataset.duty){const d=t.dataset.duty;S.duties=t.checked?[...new Set([...S.duties,d])].sort():S.duties.filter(x=>x!==d);save();render();daySheet(d);toast(t.checked?'Marked as duty day':'Duty day removed')}
   if(t.id==='sstr'){S.settings.showStretch=t.checked;save()}
