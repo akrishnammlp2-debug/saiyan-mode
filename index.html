@@ -173,7 +173,7 @@ function smile(s){const m=s/2;return `<g stroke="var(--gold)" stroke-width="2.4"
 /* ---------- exercise library ---------- */
 let EX = [], EXI = {};
 async function loadEx(){
-  try{const r = await fetch('data/exercises.json');EX = await r.json();EXI = Object.fromEntries(EX.map(e=>[e.id,e]))}
+  try{const r = await fetch('data/exercises.json?v=1.1');EX = await r.json();EXI = Object.fromEntries(EX.map(e=>[e.id,e]))}
   catch(e){EX=[];}
 }
 const STAPLE = new Set(["Barbell_Bench_Press_-_Medium_Grip","Dumbbell_Bench_Press","Incline_Dumbbell_Press","Pushups","Dumbbell_Flyes","Cable_Crossover","Butterfly","Wide-Grip_Lat_Pulldown","Seated_Cable_Rows","Bent_Over_Barbell_Row","One-Arm_Dumbbell_Row","Pullups","Hyperextensions_Back_Extensions","Barbell_Deadlift","Dumbbell_Shoulder_Press","Side_Lateral_Raise","Front_Dumbbell_Raise","Reverse_Flyes","Face_Pull","Machine_Shoulder_Military_Press","Barbell_Shrug","Dumbbell_Bicep_Curl","Hammer_Curls","Barbell_Curl","Triceps_Pushdown","Lying_Triceps_Press","Bench_Dips","Standing_Dumbbell_Triceps_Extension","Barbell_Squat","Goblet_Squat","Leg_Press","Romanian_Deadlift","Lying_Leg_Curls","Leg_Extensions","Dumbbell_Lunges","Barbell_Hip_Thrust","Standing_Calf_Raises","Thigh_Abductor","Plank","Crunches","Hanging_Leg_Raise","Russian_Twist","Dead_Bug","Cable_Crunch","Ab_Roller","Running_Treadmill","Bicycling_Stationary","Elliptical_Trainer","Rowing_Stationary","Stairmaster","Jumping_Jacks"]);
