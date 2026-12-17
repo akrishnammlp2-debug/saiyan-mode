@@ -143,6 +143,11 @@ svg.chart{width:100%;height:auto;display:block}
 .illn{display:block;font-size:12px;color:var(--mut);margin-top:4px;line-height:1.25}
 .illbig{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:6px 0 10px;min-height:120px}
 .illbig img{display:block;width:100%;max-height:60vh;object-fit:contain}
+.reccard{display:block;text-align:left;padding:14px}
+.rrow{display:flex;justify-content:space-between;align-items:center;padding:10px 2px;border-top:1px solid var(--line);font-size:15px}
+.rrow b{font-family:var(--head);font-size:22px;font-weight:700}
+.rdot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:0}
+.recwarn{font-size:13px;color:var(--warn);background:rgba(255,179,71,.1);border:1px solid rgba(255,179,71,.3);border-radius:10px;padding:8px 10px;margin:4px 0 10px}
 .mdot{width:12px;height:12px;border-radius:4px;flex:none}
 .gold{color:var(--acc-tx)!important;font-weight:600}
 .small{font-size:12px}
@@ -319,7 +324,7 @@ function vTrain(){
   if(S.active) todayH=`<div class="card active-card row"><div class="sp"><div style="font-weight:700">Workout in progress</div><div class="sub">${S.active.areas.map(a=>AREA[a].n).join(' · ')||'No area picked'} · ${S.active.items.length} exercise${S.active.items.length===1?'':'s'}</div></div><button class="btn-p" data-open-active>Continue</button></div>`;
   else if(doneT.length) todayH=`<div class="card hero row"><div class="sp"><div class="kick">Today</div><div class="big2">Done · ${esc(pt&&pt.done?ROT()[pt.i].n:doneT[0].areas.map(a=>AREA[a].n).join(' & '))}</div><div class="sub">Next up: ${nextName(P,t)}</div></div>${ring(1,58)}</div>`;
   else if(pt && pt.rest) todayH=`<div class="card row"><div class="sp"><div class="kick">Today</div><div class="big2">${pt.rest==='Duty'?'Duty day · rest':'Sunday · rest'}</div><div class="sub">Next up: ${nextName(P,t)}</div></div><button class="btn-s" data-start="" >Train anyway</button></div>`;
-  else { const r=ROT()[pt.i]; todayH=`<div class="card hero"><div class="kick">Today · ${new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric'})}</div><div class="big2">${esc(r.n)}</div><div class="row" style="align-items:center"><div class="tags sp" style="justify-content:flex-start;margin:6px 0 10px">${r.a.map(a=>`<span class="tag lg" style="background:${AREA[a].c}">${AREA[a].n}</span>`).join('')}</div><button class="mini" data-mplan="${pt.i}" aria-label="See muscles for ${esc(r.n)}">${bodyMap(areaWeights(r.a),78)}</button></div><button class="btn-p wide" data-startrot="${pt.i}" style="padding:14px">Start workout</button></div>`; }
+  else { const r=ROT()[pt.i]; todayH=`<div class="card hero"><div class="kick">Today · ${new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric'})}</div><div class="big2">${esc(r.n)}</div><div class="row" style="align-items:center"><div class="tags sp" style="justify-content:flex-start;margin:6px 0 10px">${r.a.map(a=>`<span class="tag lg" style="background:${AREA[a].c}">${AREA[a].n}</span>`).join('')}</div><button class="mini" data-mplan="${pt.i}" aria-label="See muscles for ${esc(r.n)}">${bodyMap(areaWeights(r.a),78)}</button></div>${recWarn(r.a)}<button class="btn-p wide" data-startrot="${pt.i}" style="padding:14px">Start workout</button></div>`; }
   // coming up
   const up=Object.entries(P).filter(([d,p])=>d>t&&!p.rest).slice(0,3);
   const upH=up.map(([d,p])=>`<div class="li"><div class="sp"><div class="t">${esc(ROT()[p.i].n)}</div><div class="s">${fmtW(d)}</div></div><div class="tags">${splitTags(ROT()[p.i].a)}</div></div>`).join('');
@@ -333,6 +338,7 @@ function vTrain(){
   return `<div class="row"><div class="sp"><h1><span class="pw">Saiyan</span> Mode</h1><div class="sub">${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</div></div>${ring(thisWeek/dpw,58,'var(--acc)',thisWeek>=dpw?'':`${thisWeek}/${dpw}`)}</div>
   ${todayH}
   ${powerCard()}
+  ${recCard()}
   <h2>This week</h2><div class="week">${days}</div>
   <h2>Coming up</h2><div class="card">${upH||'<div class="empty">Nothing planned.</div>'}</div>
   <h2>Last trained</h2><div class="meta">${ltH}</div>
@@ -629,12 +635,13 @@ function vSet(){
   <div><b>Train:</b> shows today's split from your 3-day routine. Faded tags are planned days, bright tags are done. Duty days and Sundays are rest days, and the split waits for the next free day.</div>
   <div><b>Logging:</b> start a workout, add exercises, type reps and kg. The blue line shows what you did last time so you know what to beat.</div>
   <div><b>Progress:</b> the time to your goal uses your own weigh-ins from the last 6 weeks, shown as a range. The "typical rate" line uses the common guideline of 0.5–1% of body weight a week.</div>
+  <div><b>Muscle recovery:</b> each of 16 muscle groups is Ready, In recovery or Fatigued, estimated from your logged sets (about 24 h after light work, up to 72 h after a lot). Based on the usual guidance of 48 hours before training the same muscle again; go by how you feel too.</div>
   <div><b>Power level:</b> points for workouts, sets, sticking to your split and new bests. Tap the card on Train to see how it works. Duty days and Sundays never break a streak.</div>
   <div><b>Fitbit:</b> the Shortcut copies the last 4 weeks from Apple Health; Sync reads it. Weights from your Fitbit fill in days you didn't type one yourself.</div>
   <div><b>Muscle maps:</b> orange = main muscles, lighter = helpers. Outlines from the open-source react-body-highlighter project (MIT licence). It's a simplified map of muscle groups, not a full anatomy atlas.</div>
   <div><b>Muscle pictures:</b> free medical illustrations from Wikimedia Commons (public domain, CC BY-SA 3.0, and CC BY-SA 2.1 JP from BodyParts3D/Anatomography by DBCLS), recoloured to match the app. Each picture shows its credit. Tap a muscle in any list to see it.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.7.2</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.8</div>`;
 }
 
 /* ---------- Fitbit via Apple Health (Shortcut → clipboard → Sync) ---------- */
@@ -925,6 +932,59 @@ function musclesSheet(title,w,sc,note){
   openSheet(`<div class="sh-h"><button class="btn-x" data-close>Close</button><div class="ttl">${esc(title)}</div><span style="min-width:70px"></span></div>
   ${bodyMap(w,260)}${note?`<div class="hint" style="text-align:center">${note}</div>`:''}<h2>Muscles</h2>${muscleList(w,sc)}`);
 }
+/* ---------- muscle recovery ---------- */
+// 16 muscle groups. Recovery time grows with how much work a muscle got (24 h for a little, up to 72 h for a lot),
+// in line with the usual "48 hours before training the same muscle again" guidance. An estimate, not a measurement.
+const RGROUPS=['chest','shoulders','biceps','triceps','forearms','lats','middle back','traps','lower back','abdominals','quadriceps','hamstrings','glutes','calves','adductors','abductors'];
+const RCOL={fat:'#ff6b4a',rec:'#ffb347',ready:null};
+function sessTime(s){const t=new Date(s.t||0); return iso(t)===s.date ? s.t : parse(s.date).getTime()+18*36e5}
+function recovery(now=Date.now()){
+  const last={};
+  for(const s of S.sessions){const at=sessTime(s);
+    for(const it of s.items){const e=EXI[it.ex]; if(!e) continue; const n=it.sets.filter(z=>z.r).length||it.sets.length;
+      const add=(m,f)=>{const o=last[m]; if(!o||at>o.at+6*36e5) last[m]={at,load:n*f}; else if(Math.abs(at-o.at)<=6*36e5) o.load+=n*f;};
+      for(const m of e.p) add(m,1); for(const m of e.s) add(m,.5);}}
+  return RGROUPS.map(m=>{const o=last[m]; if(!o) return {m,st:'ready',pct:1,left:0,never:true};
+    const need=24+6*Math.min(o.load,8), h=(now-o.at)/36e5, pct=Math.max(0,Math.min(1,h/need));
+    const st=pct>=1?'ready':pct<.5?'fat':'rec'; return {m,st,pct,left:Math.max(0,Math.ceil(need-h)),load:o.load,h};});
+}
+function daysSinceLast(){const d=S.sessions.map(s=>s.date).sort().pop(); return d?daysBetween(d,today()):null}
+function recMap(R,h){
+  if(!BODY) return '';
+  const reg={}; for(const r of R){const c=RCOL[r.st]; if(!c) continue; for(const g of MREG[r.m]||[]){ if(!reg[g]||r.st==='fat') reg[g]=c }}
+  const side=(k,lab)=>`<div class="bm"><svg viewBox="0 0 100 220" style="height:${h}px" role="img" aria-label="${lab} view, muscles coloured by recovery">${BODY[k].map(([m,ps])=>{const f=reg[m]||'#2e2833';return ps.map(p=>`<polygon points="${p}" fill="${f}" stroke="#0f0d12" stroke-width=".6"/>`).join('')}).join('')}</svg><div class="sub small">${lab}</div></div>`;
+  return `<div class="bmap">${side('front','Front')}${side('back','Back')}</div>`;
+}
+function recCounts(R){return {ready:R.filter(r=>r.st==='ready').length,rec:R.filter(r=>r.st==='rec').length,fat:R.filter(r=>r.st==='fat').length}}
+const leftTxt=h=>h<1?'under an hour':h<24?`~${h} h`:`~${Math.round(h/24*10)/10} days`;
+function recCard(){
+  const R=recovery(), c=recCounts(R), ds=daysSinceLast();
+  return `<button class="card wide reccard" data-recov>
+  <div class="row"><div class="kick sp" style="text-align:left">Muscle recovery</div><span class="sub small">Details ›</span></div>
+  ${recMap(R,150)}
+  <div class="rrow"><span>Days since last workout</span><b>${ds===null?'–':ds}</b></div>
+  <div class="rrow"><span><i class="rdot" style="background:#4a4352"></i>Ready</span><b>${c.ready}</b></div>
+  <div class="rrow"><span><i class="rdot" style="background:${RCOL.rec}"></i>In recovery</span><b>${c.rec}</b></div>
+  <div class="rrow"><span><i class="rdot" style="background:${RCOL.fat}"></i>Fatigued</span><b>${c.fat}</b></div></button>`;
+}
+function recSheet(){
+  const R=recovery(), c=recCounts(R), ds=daysSinceLast();
+  const grp=(st,title)=>{const L=R.filter(r=>r.st===st).sort((a,b)=>a.pct-b.pct); if(!L.length) return '';
+    return `<h2>${title}</h2><div class="card">${L.map(r=>`<div class="li" ${ILL?.groups?.[r.m]?`data-ill="${esc(ILL.groups[r.m][0])}" style="cursor:pointer"`:''}><div class="sp"><div class="t">${cap(r.m)}</div><div class="s">${esc(ANAT[r.m]||'')}</div></div>
+    <div style="text-align:right">${st==='ready'?`<span class="sub">${r.never?'Not trained yet':'Ready'}</span>`:`<div style="font-weight:600;color:${RCOL[st]}">${Math.round(r.pct*100)}%</div><div class="sub small">ready in ${leftTxt(r.left)}</div>`}</div></div>`).join('')}</div>`};
+  openSheet(`<div class="sh-h"><button class="btn-x" data-close>Close</button><div class="ttl">Muscle recovery</div><span style="min-width:70px"></span></div>
+  <div class="grid3"><div><div class="stat">${c.ready}</div><div class="sub small">Ready</div></div><div><div class="stat" style="color:${RCOL.rec}">${c.rec}</div><div class="sub small">In recovery</div></div><div><div class="stat" style="color:${RCOL.fat}">${c.fat}</div><div class="sub small">Fatigued</div></div></div>
+  ${recMap(R,250)}
+  <div class="sub small" style="text-align:center">${ds===null?'No workouts logged yet':`${ds} day${ds===1?'':'s'} since your last workout`}</div>
+  ${grp('fat','Fatigued')}${grp('rec','In recovery')}${grp('ready','Ready')}
+  <div class="hint">How this works: each muscle needs about 24 hours after light work and up to 72 hours after a lot of sets (main muscles count fully, helper muscles half). That follows the common guidance of at least 48 hours before training the same muscle group again. It's an estimate from your logs: soreness, sleep and duty nights change real recovery, so go by how you feel too.</div>`);
+}
+// Warn on the Today card if today's split hits muscles that are still fatigued.
+function recWarn(areas){
+  const R=recovery(), want=new Set(areas.flatMap(a=>AMUS[a]||[]));
+  const bad=R.filter(r=>want.has(r.m)&&r.st==='fat');
+  return bad.length?`<div class="recwarn">${bad.map(r=>cap(r.m)).join(', ')} still fatigued, ready in ${leftTxt(Math.max(...bad.map(r=>r.left)))}. Go lighter on ${bad.length===1?'it':'them'} or swap the order.</div>`:'';
+}
 /* ---------- sheet ---------- */
 let sheetKind='';
 function openSheet(html,keep){
@@ -948,6 +1008,7 @@ document.addEventListener('click',e=>{
   if('fitguide' in d){fitGuide();return}
   if('pasteok' in d){const v=$('#ptxt').value;if(importHealth(v))closeSheet();else toast("Still can't read it. Send Claude a screenshot of this screen.");return}
   if('power' in d){powerSheet();return}
+  if('recov' in d){recSheet();return}
   if(d.ill){illSheet(d.ill);return}
   if('illsave' in d){illSaveAll();return}
   if(d.mplan!==undefined){const r=ROT()[+d.mplan];musclesSheet(r.n,areaWeights(r.a),null,'The muscles this split trains');return}
