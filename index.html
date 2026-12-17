@@ -130,6 +130,15 @@ svg.chart{width:100%;height:auto;display:block}
 .mapcard{display:block;padding:10px}
 .mini{background:none;border:0;padding:0;display:flex}
 .mini .bmap{gap:2px;margin:0}.mini .bm .sub{display:none}
+.illstrip{display:flex;gap:10px;overflow-x:auto;padding:4px 0 8px;margin-top:6px;scrollbar-width:none}
+.illstrip::-webkit-scrollbar{display:none}
+.ill{flex:none;width:112px;padding:0;border:0;background:none;text-align:left}
+.illimg{display:block;width:112px;height:112px;border-radius:12px;background:#f4f1ec;overflow:hidden}
+.illimg img{width:100%;height:100%;object-fit:contain}
+.illimg.off{background:var(--bg2)}.illimg.off img{display:none}
+.illn{display:block;font-size:12px;color:var(--mut);margin-top:4px;line-height:1.25}
+.illbig{background:#f4f1ec;border-radius:14px;overflow:hidden;margin:6px 0 10px}
+.illbig img{display:block;width:100%;max-height:60vh;object-fit:contain}
 .mdot{width:12px;height:12px;border-radius:4px;flex:none}
 .gold{color:var(--acc-tx)!important;font-weight:600}
 .small{font-size:12px}
@@ -596,6 +605,7 @@ function vSet(){
   <label class="f">Missed a beat? Restart the split from today with</label><div class="row"><select id="srot">${ROT().map((r,i)=>`<option value="${i}">${esc(r.n)}</option>`).join('')}</select><button class="btn-s" data-rotreset>Set</button></div>
   <div class="hint">The split follows what you actually log: after Chest &amp; Triceps comes Back &amp; Biceps, whatever the date. Duty days and Sundays are skipped. Mark duty days in the Calendar.</div></div>
   <h2>Fitbit</h2><div class="card"><div class="row"><span class="sp">Steps, heart rate and weight from your Fitbit Air, through Apple Health.</span></div><div class="row" style="margin-top:10px"><button class="sp" data-fitguide>Setup steps</button><button class="sp" data-sync>Sync now</button></div></div>
+  <h2>Muscle pictures</h2><div class="card"><div class="sub">Detailed medical illustrations load from Wikimedia Commons the first time you open them. Save them all now so they work at the gym without internet (about 9 MB, best on Wi-Fi).</div><button class="wide" data-illsave style="margin-top:10px">Save all pictures for offline</button></div>
   <h2>Exercises</h2><div class="card row"><span class="sp">Show stretches in the list</span><input type="checkbox" id="sstr" ${st.showStretch?'checked':''} style="width:24px;height:24px"></div>
   <h2>Your data</h2><div class="card">
   <div class="sub">Everything is stored on this phone only. Export now and then so you have a copy.</div>
@@ -609,8 +619,9 @@ function vSet(){
   <div><b>Power level:</b> points for workouts, sets, sticking to your split and new bests. Tap the card on Train to see how it works. Duty days and Sundays never break a streak.</div>
   <div><b>Fitbit:</b> the Shortcut copies the last 4 weeks from Apple Health; Sync reads it. Weights from your Fitbit fill in days you didn't type one yourself.</div>
   <div><b>Muscle maps:</b> orange = main muscles, lighter = helpers. Outlines from the open-source react-body-highlighter project (MIT licence). It's a simplified map of muscle groups, not a full anatomy atlas.</div>
+  <div><b>Muscle pictures:</b> free medical illustrations from Wikimedia Commons (public domain, CC BY-SA 3.0 and CC BY-SA 2.1 JP from BodyParts3D/Anatomography by DBCLS). Each picture shows its own credit. Tap a muscle in any list to see it.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.4</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.5</div>`;
 }
 
 /* ---------- Fitbit via Apple Health (Shortcut → clipboard → Sync) ---------- */
@@ -825,7 +836,31 @@ function sessWeights(items){
 function muscleList(w,sc){
   const rows=Object.entries(w).sort((a,b)=>b[1]-a[1]);
   if(!rows.length) return '';
-  return `<div class="mlist">${rows.map(([m,v])=>`<div class="li"><span class="mdot" style="background:${v>=.75?'#ff8a2a':v>.3?'rgba(255,138,42,.6)':'rgba(255,138,42,.32)'}"></span><div class="sp"><div class="t">${cap(m)}</div><div class="s">${esc(ANAT[m]||'')}</div></div>${sc?`<span class="sub">${r1(sc[m])} set${sc[m]===1?'':'s'}</span>`:`<span class="sub">${v>=1?'Main':'Helps'}</span>`}</div>`).join('')}</div>`;
+  return `<div class="mlist">${rows.map(([m,v])=>`<div class="li"${ILL?.groups?.[m]?` data-ill="${esc(ILL.groups[m][0])}" style="cursor:pointer"`:''}><span class="mdot" style="background:${v>=.75?'#ff8a2a':v>.3?'rgba(255,138,42,.6)':'rgba(255,138,42,.32)'}"></span><div class="sp"><div class="t">${cap(m)}</div><div class="s">${esc(ANAT[m]||'')}</div></div>${sc?`<span class="sub">${r1(sc[m])} set${sc[m]===1?'':'s'}</span>`:`<span class="sub">${v>=1?'Main':'Helps'}</span>`}</div>`).join('')}</div>${illStrip(rows.map(r=>r[0]))}`;
+}
+/* ---------- detailed illustrations (Wikimedia Commons, credited) ---------- */
+let ILL=null;
+async function loadIll(){try{ILL=await fetch('data/illustrations.json?v=1').then(r=>r.json())}catch(e){ILL=null}}
+function illFor(groups){const seen=new Set(),out=[];for(const g of groups)for(const n of (ILL?.groups?.[g]||[]))if(!seen.has(n)){seen.add(n);out.push({n,g})}return out}
+function illStrip(groups){
+  if(!ILL) return '';
+  const L=illFor(groups); if(!L.length) return '';
+  return `<div class="illstrip">${L.map(({n,g})=>`<button class="ill" data-ill="${esc(n)}"><span class="illimg"><img loading="lazy" alt="${esc(n)}" src="${ILL.files[n].u}" onerror="this.parentNode.classList.add('off')"></span><span class="illn">${esc(n)}</span></button>`).join('')}</div>`;
+}
+function illSheet(n){
+  const f=ILL?.files?.[n]; if(!f) return;
+  const g=Object.entries(ILL.groups).find(([k,v])=>v.includes(n))?.[0];
+  openSheet(`<div class="sh-h"><button class="btn-x" data-close>Close</button><div class="ttl">${esc(n)}</div><span style="min-width:70px"></span></div>
+  <div class="illbig"><img alt="${esc(n)} highlighted on a body diagram" src="${f.u}" onerror="this.parentNode.innerHTML='<div class=empty>This picture needs internet the first time. After that it stays on your phone.</div>'"></div>
+  ${g?`<p class="sub">Part of: <b style="color:var(--tx)">${cap(g)}</b>${ANAT[g]?` · ${esc(ANAT[g])}`:''}</p>`:''}
+  <p class="sub small">Image: ${f.b?esc(f.b)+', ':''}${esc(f.l)}, via <a href="${f.p}" target="_blank" rel="noopener" style="color:var(--acc-tx)">Wikimedia Commons</a>.</p>`);
+}
+async function illSaveAll(){
+  if(!ILL){toast('Illustrations list not loaded yet');return}
+  const U=Object.values(ILL.files).map(f=>f.u); let ok=0;
+  toast(`Saving ${U.length} pictures…`);
+  await Promise.all(U.map(u=>fetch(u,{mode:'no-cors'}).then(()=>ok++).catch(()=>{})));
+  toast(ok===U.length?`All ${ok} pictures saved for offline`:`Saved ${ok} of ${U.length}. Try again on Wi-Fi.`);
 }
 function areaWeights(areas){const w={};for(const a of areas)for(const m of AMUS[a]||[])w[m]=1;return w}
 function musclesSheet(title,w,sc,note){
@@ -844,7 +879,8 @@ function closeSheet(){ $('#sheet').classList.remove('open');$('#veil').classList
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button,[data-exd],[data-sess],[data-pick],[data-exprog],[data-day]'); if(!b) return;
+  const b=e.target.closest('button,[data-exd],[data-sess],[data-pick],[data-exprog],[data-day],[data-ill]');
+  if(e.target.closest('a[href]')) return; if(!b) return;
   const d=b.dataset;
   if(d.tab){go(d.tab);return}
   if('start' in d){ if(!S.active) newActive(d.start||null); else if(d.start&&!S.active.areas.includes(d.start)){S.active.areas.push(d.start);save()} render(); workoutSheet(); return}
@@ -853,6 +889,8 @@ document.addEventListener('click',e=>{
   if('fitguide' in d){fitGuide();return}
   if('pasteok' in d){const v=$('#ptxt').value;if(importHealth(v))closeSheet();return}
   if('power' in d){powerSheet();return}
+  if(d.ill){illSheet(d.ill);return}
+  if('illsave' in d){illSaveAll();return}
   if(d.mplan!==undefined){const r=ROT()[+d.mplan];musclesSheet(r.n,areaWeights(r.a),null,'The muscles this split trains');return}
   if('mwork' in d){const {w,sc}=sessWeights(S.active.items);musclesSheet('Muscles hit so far',w,sc,'Darker orange = more sets. Counts main muscles fully and helper muscles as half.');return}
   if(d.rest){restStart(+d.rest);workoutSheet(true);return}
@@ -921,7 +959,7 @@ function exportData(){
 RT.len=S.settings.restLen||90;
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 drawTabs(); render();
-Promise.all([loadEx(),loadBody()]).then(()=>render());
+Promise.all([loadEx(),loadBody(),loadIll()]).then(()=>render());
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
