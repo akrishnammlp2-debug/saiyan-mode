@@ -625,20 +625,30 @@ function vSet(){
   <div><b>Muscle maps:</b> orange = main muscles, lighter = helpers. Outlines from the open-source react-body-highlighter project (MIT licence). It's a simplified map of muscle groups, not a full anatomy atlas.</div>
   <div><b>Muscle pictures:</b> free medical illustrations from Wikimedia Commons (public domain, CC BY-SA 3.0, and CC BY-SA 2.1 JP from BodyParts3D/Anatomography by DBCLS), recoloured to match the app. Each picture shows its credit. Tap a muscle in any list to see it.</div>
   <div><b>Exercise list:</b> from the free-exercise-db open database (public domain), saved on the phone for offline use.</div></div>
-  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.7</div>`;
+  <div class="hint" style="text-align:center;margin-top:16px">Saiyan Mode · v1.7.1</div>`;
 }
 
 /* ---------- Fitbit via Apple Health (Shortcut → clipboard → Sync) ---------- */
 // Lines look like:  steps|2026-12-17|8234   energy|…|412   rhr|…|64   weight|…|62.4
 const HKEYS={steps:'st',s:'st',step:'st',energy:'en',e:'en',active:'en',activeenergy:'en',rhr:'rhr',h:'rhr',resting:'rhr',restingheartrate:'rhr',weight:'w',w:'w',bodymass:'w'};
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12};
+// Accept any date the Shortcut might give: 2026-12-17, 17 Dec 2026, Dec 17, 2026, 17/12/2026, "17 Dec 2026 at 12:00 AM"
+function parseAnyDate(t){
+  t=String(t).trim();
+  let m=t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if(m) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+  m=t.match(/(\d{1,2})\s*([A-Za-z]{3,9})\.?,?\s*(\d{4})/); if(m&&MON[m[2].slice(0,4).toLowerCase()]||m&&MON[m[2].slice(0,3).toLowerCase()]) return `${m[3]}-${pad(MON[m[2].slice(0,4).toLowerCase()]||MON[m[2].slice(0,3).toLowerCase()])}-${pad(+m[1])}`;
+  m=t.match(/([A-Za-z]{3,9})\.?\s*(\d{1,2}),?\s*(\d{4})/); if(m&&MON[m[1].slice(0,3).toLowerCase()]) return `${m[3]}-${pad(MON[m[1].slice(0,3).toLowerCase()])}-${pad(+m[2])}`;
+  m=t.match(/(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})/); if(m){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${pad(+m[2])}-${pad(+m[1])}`} // India: day first
+  return null;
+}
 function parseHealth(txt){
   const add={}; let n=0, bad=0;
-  for(const raw of String(txt).split(/\r?\n/)){
+  txt=String(txt).replace(/\s*(?=(steps|energy|rhr|weight)\s*\|)/gi,'\n'); // one entry per line even if the Shortcut joined them
+  for(const raw of txt.split(/\r?\n/)){
     const line=raw.trim(); if(!line) continue;
     const p=line.split('|').map(x=>x.trim()); if(p.length<3){bad++;continue}
     const k=HKEYS[p[0].toLowerCase().replace(/[\s_-]/g,'')]; if(!k){bad++;continue}
-    const dm=p[1].match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if(!dm){bad++;continue}
-    const d=`${dm[1]}-${pad(+dm[2])}-${pad(+dm[3])}`;
+    const d=parseAnyDate(p[1]); if(!d){bad++;continue}
     let v=parseFloat(p[2].replace(/,/g,'')); if(!isFinite(v)){bad++;continue}
     if(k==='w' && /lb/i.test(p.slice(2).join(' '))) v=v*0.453592;
     if(k==='en' && /kj/i.test(p.slice(2).join(' '))) v=v/4.184;
@@ -650,7 +660,7 @@ function parseHealth(txt){
 }
 function importHealth(txt){
   const {add,n,bad}=parseHealth(txt);
-  if(!n){toast("Couldn't find Health data in that. Run the Shortcut first, then tap Sync.");return false}
+  if(!n){return false}
   S.health=S.health||{d:{},last:0};
   let days=0;
   for(const [d,o] of Object.entries(add)){
@@ -667,13 +677,16 @@ function importHealth(txt){
   return true;
 }
 async function syncHealth(){
-  try{ const t=await navigator.clipboard.readText(); if(importHealth(t)) return; }catch(e){}
-  pasteSheet();
+  let t='';
+  try{ t=await navigator.clipboard.readText(); if(importHealth(t)) return; }catch(e){}
+  pasteSheet(t);
 }
-function pasteSheet(){
-  openSheet(`<div class="sh-h"><button class="btn-x" data-close>Cancel</button><div class="ttl">Paste Health data</div><button class="btn-x gold" data-pasteok>Sync</button></div>
-  <p class="sub">Your phone didn't let the app read the clipboard. Long-press the box, tap Paste, then Sync.</p>
-  <textarea id="ptxt" rows="8" style="width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px" placeholder="steps|2026-12-17|8234"></textarea>`);
+function pasteSheet(got){
+  const msg = !got ? `The clipboard was empty. Run <b>Saiyan Sync</b> in Shortcuts first, wait for its "Copied" notification, then come back and tap Sync.`
+    : `This is what the app received, and it doesn't look like Health data yet. Each line should look like <b>steps|2026-12-17|8234</b>. Take a screenshot of this screen and send it to Claude in chat so it can tell you which part of the Shortcut to fix.`;
+  openSheet(`<div class="sh-h"><button class="btn-x" data-close>Cancel</button><div class="ttl">Sync check</div><button class="btn-x gold" data-pasteok>Sync</button></div>
+  <p class="sub">${msg}</p>
+  <textarea id="ptxt" rows="8" style="width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px" placeholder="steps|2026-12-17|8234">${esc(String(got||'').slice(0,1500))}</textarea>`);
 }
 function hRange(days,k,end=today()){const out=[];for(let i=days-1;i>=0;i--){const d=addDays(end,-i);out.push({d,v:S.health?.d?.[d]?.[k]})}return out}
 const avg=a=>{const v=a.filter(x=>x!=null);return v.length?v.reduce((p,c)=>p+c,0)/v.length:null};
@@ -924,7 +937,7 @@ document.addEventListener('click',e=>{
   if('openActive' in d){workoutSheet();return}
   if('sync' in d){syncHealth();return}
   if('fitguide' in d){fitGuide();return}
-  if('pasteok' in d){const v=$('#ptxt').value;if(importHealth(v))closeSheet();return}
+  if('pasteok' in d){const v=$('#ptxt').value;if(importHealth(v))closeSheet();else toast("Still can't read it. Send Claude a screenshot of this screen.");return}
   if('power' in d){powerSheet();return}
   if(d.ill){illSheet(d.ill);return}
   if('illsave' in d){illSaveAll();return}
